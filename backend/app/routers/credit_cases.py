@@ -39,7 +39,8 @@ def list_cases(q: str | None = None, predicted: bool | None = None,
                db: Session = Depends(get_db), _=Depends(read)):
     query = db.query(CreditCase)
     if q:
-        query = query.filter(or_(CreditCase.display_name.ilike(f"%{q}%"), cast(CreditCase.source_application_id, String).ilike(f"%{q}%")))
+        query = query.filter(or_(CreditCase.display_name.ilike(f"%{q}%"), CreditCase.external_code.ilike(f"%{q}%"),
+                                 cast(CreditCase.source_application_id, String).ilike(f"%{q}%")))
     if predicted is not None:
         query = query.filter(CreditCase.predictions.any() if predicted else ~CreditCase.predictions.any())
     total = query.count()
@@ -122,8 +123,17 @@ def score_case(case_id: int, payload: CreditCaseScore, db: Session = Depends(get
     # The label/identifier never enter the model payload; only the saved inputs do.
     if not result.get("data_source", "").startswith("Home Credit") or result.get("risk_level") != "NOT_VALIDATED":
         raise AppError("ML Service trả nguồn mô hình hoặc quy tắc phân nhóm không tương thích", 503)
-    db.refresh(case)
-    if case.input_revision != payload.expected_revision:
+    probability = result.get("payment_difficulty_probability")
+    threshold = result.get("classification_threshold")
+    label = result.get("predicted_payment_difficulty")
+    if (type(probability) not in (int, float) or type(threshold) not in (int, float) or
+            not 0 <= probability <= 1 or not 0 <= threshold <= 1 or label is not (probability >= threshold)):
+        raise AppError("ML Service trả xác suất, ngưỡng hoặc nhãn không nhất quán", 503)
+    unchanged = db.execute(update(CreditCase).where(
+        CreditCase.id == case_id, CreditCase.input_revision == payload.expected_revision,
+    ).values(input_revision=CreditCase.input_revision))
+    if unchanged.rowcount != 1:
+        db.rollback()
         raise AppError("Hồ sơ thay đổi trong khi dự đoán; chưa lưu kết quả. Hãy thử lại.", 409, "STALE_CREDIT_INPUT")
     prediction = CreditPrediction(
         case_id=case.id, input_revision=payload.expected_revision, inputs_snapshot=inputs,

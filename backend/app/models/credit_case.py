@@ -14,6 +14,8 @@ class CreditCase(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     source_application_id: Mapped[int | None] = mapped_column(Integer, unique=True, nullable=True)
+    external_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    import_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
     display_name: Mapped[str] = mapped_column(String(255), index=True)
     source: Mapped[str] = mapped_column(String(128))
     inputs_json: Mapped[dict] = mapped_column(JSONType)
@@ -43,3 +45,7 @@ class CreditPrediction(Base):
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     case = relationship("CreditCase", back_populates="predictions")
+
+    @property
+    def deployment_number(self) -> int | None:
+        return self.response_json.get("deployment_number")

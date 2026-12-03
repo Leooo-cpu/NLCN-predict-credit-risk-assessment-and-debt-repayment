@@ -156,7 +156,10 @@ def test_saved_customer_prediction_with_real_ml_api(client, monkeypatch):
     case_id = created.json()["id"]
     response = client.post(f"/api/credit-cases/{case_id}/score", headers=auth, json={"expected_revision": 1})
     assert response.status_code == 201, response.text
-    assert response.json()["model_version"] == "home-credit-v1-20261108"
+    result = response.json()
+    current = client.get("/api/models/current", headers=auth).json()
+    assert (result["model_version"], result["deployment_number"]) == (current["version"], current["deployment_number"])
+    assert float(result["classification_threshold"]) == current["classification_threshold"]
     history = client.get(f"/api/credit-cases/{case_id}/predictions", headers=auth).json()
     assert len(history) == 1 and history[0]["id"] == response.json()["id"]
     assert history[0]["inputs_snapshot"] == INPUTS
