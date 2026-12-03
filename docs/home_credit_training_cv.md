@@ -1,5 +1,8 @@
 # Prompt 2: so sánh mô hình bằng CV trên Training
 
+> Tài liệu ghi lại kết quả NLCN trước lần hiệu chỉnh xác suất và ngưỡng tháng 12. Xem [báo cáo chạy mới](ml_retraining_report.md) để tra phương pháp, kết quả và phiên bản hiện tại.
+
+
 > Đây là ghi nhận lịch sử Prompt 2. Prompt 3 đã chốt AP → ROC-AUC → thứ tự ứng viên,
 > chạy đánh giá thật và tích hợp phục vụ; xem [bản phát hành Home Credit](home_credit_release.md).
 

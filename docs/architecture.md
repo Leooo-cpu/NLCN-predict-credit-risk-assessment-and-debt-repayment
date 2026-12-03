@@ -1,42 +1,24 @@
-# Kiến trúc hệ thống
+# Kiến trúc hệ thống NLCN
 
-Hệ thống hỗ trợ đánh giá rủi ro tín dụng theo mô hình 3 dịch vụ + 1 CSDL.
-
+```mermaid
+flowchart LR
+  UI["Frontend React/Vite"] -->|"JWT · nhập hồ sơ · dự đoán · quản trị"| API["Backend FastAPI"]
+  API -->|"Hồ sơ, phiên nhập và kết quả"| DB[("SQLite Local / PostgreSQL")]
+  API -->|"Validate, predict, lệnh Admin kèm token"| ML["ML Service"]
+  ML -->|"Nạp phiên bản đang phục vụ"| Artifacts[("Artifact Home Credit")]
+  ML --> Deploy[("deployment_state.sqlite3")]
+  ML --> Jobs[("training_jobs.sqlite3")]
+  ML -->|"Tác vụ Python riêng"| Worker["Huấn luyện LR, RF, XGBoost"]
+  Worker -->|"Chỉ đọc CSV có nhãn"| Dataset[("Home Credit gốc")]
+  Worker -->|"Pipeline, khóa và số liệu"| Artifacts
+  Worker -->|"Cập nhật từng fold"| Jobs
+  Worker -->|"Xác minh rồi kích hoạt"| Deploy
 ```
-┌─────────────┐     JWT      ┌──────────────┐   SQL    ┌────────────┐
-│  Frontend   │ ───────────► │   Backend    │ ───────► │ PostgreSQL │
-│ React+Vite  │              │   FastAPI    │          └────────────┘
-└─────────────┘              └──────┬───────┘
-                                    │ HTTP /predict
-                                    ▼
-                             ┌──────────────┐
-                             │  ML Service  │
-                             │ FastAPI+SHAP │
-                             └──────────────┘
-```
 
-## Nguyên tắc
+Frontend gửi tất cả yêu cầu đến Backend. Cả Admin và Officer có thể nhập hồ sơ và lưu dự đoán. Backend xác thực JWT và chỉ chuyển thao tác quản trị mô hình của Admin đến ML Service qua token liên dịch vụ. NLCN Local dùng ba cổng IPv4 riêng, một SQLite nghiệp vụ và một thư mục artifact riêng theo checkout.
 
-- Frontend **không** gọi ML Service.
-- Backend là cổng duy nhất: xác thực, phân quyền; luồng Home Credit demo riêng không ghi
-  đè lịch sử mô phỏng. API cũ yêu cầu bổ sung đầu vào thay vì suy giá trị không tương đương.
-- ML Service nhận 6 đặc trưng Home Credit theo hợp đồng chung, trả ước lượng khó khăn
-  thanh toán, nguồn và phiên bản. Không dùng heuristic SHAP cũ cho dữ liệu mới.
-- Manifest active_model.json chỉ được cập nhật sau kiểm tra reload/API. CV chọn AP trên
-  Training, refit toàn Training, đánh giá Test độc lập một lần; xem [bản phát hành](home_credit_release.md).
-- Điểm tín dụng là **mô phỏng**: `850 - 550 * P(default)`.
-- Hệ thống **không** phê duyệt/từ chối khoản vay thật.
+`deployment_state.sqlite3` lưu con trỏ phục vụ cùng số phiên bản trong một giao dịch SQLite. `active_model.json` cung cấp bản phát hành gốc nếu ledger chưa có. Registry lịch sử trong Backend vẫn được giữ cho các endpoint cũ. Bảng và trạng thái NLCN mới nằm trong thư mục artifact, cùng với lịch sử huấn luyện SQLite, nên chúng còn sau khi khởi động lại.
 
-## Vai trò
+Trong thời gian tiến trình riêng huấn luyện, ML Service tiếp tục chấm bằng pipeline đã nạp. Nạp artifact thành công rồi mới đổi con trỏ, sau đó worker phục vụ đọc phiên bản mới ở yêu cầu tiếp theo. Mỗi dự đoán sử dụng cùng một bộ pipeline và metadata khi tính xác suất, lớp và ngưỡng. Backend lưu mã phiên bản, số triển khai trong JSON phản hồi, mã kết quả và snapshot đầu vào. Điểm `850 - 550 * p` là điểm minh họa.
 
-| Vai trò | Quyền |
-|---|---|
-| ADMIN | Người dùng, toàn bộ dữ liệu, dashboard, mô hình |
-| OFFICER | CRUD khách hàng/hồ sơ, chạy score |
-
-## Thành phần
-
-- `frontend/`: giao diện tiếng Việt, Axios, Recharts.
-- `backend/`: REST API, SQLAlchemy, JWT, httpx → ML.
-- `ml-service/`: pipeline joblib, XGBoost/RF/LR, SHAP.
-- `database/`: schema SQL, seed, CSV mẫu.
+[API](api.md) · [ERD](erd.md) · [Trình tự](sequence.md) · [Thực nghiệm](ml_retraining_report.md)

@@ -7,8 +7,8 @@ Giao diện chính dùng `/api/credit-cases`: danh sách/chi tiết hồ sơ Hom
 đã thay demo mô phỏng sau backup. Xem [API và cách dùng hiện tại](home_credit_customer_flow.md).
 Các API customer/loan legacy bên dưới giữ để tương thích, không được giao diện chính sử dụng.
 
-Base URL backend: `http://localhost:8000`  
-Swagger: `http://localhost:8000/docs`
+- Backend `http://127.0.0.1:18010`
+- Swagger `http://127.0.0.1:18010/docs`
 
 Tất cả API trừ `/api/auth/register`, `/api/auth/login`, `/health` yêu cầu header:
 
@@ -41,8 +41,8 @@ Tất cả API trừ `/api/auth/register`, `/api/auth/login`, `/health` yêu c�
 ## Dashboard & models
 
 - `GET /api/dashboard/summary`
-- `GET /api/models/current` — metadata phiên bản thực sự được ML Service phục vụ (manifest), gồm CV và Test độc lập.
-- `GET /api/models` — registry lịch sử trong database; trạng thái đã lưu không quyết định manifest đang phục vụ.
+- `GET /api/models/current` — metadata bản đang phục vụ, số triển khai, CV và kết quả Test đối chiếu.
+- `GET /api/models` — registry lịch sử trong database Backend.
 - `GET /health`
 
 ## Users (ADMIN)
@@ -57,7 +57,7 @@ Tất cả API trừ `/api/auth/register`, `/api/auth/login`, `/health` yêu c�
 
 ## ML Service (chỉ Backend gọi)
 
-- `POST http://localhost:8001/predict`
+- `POST http://127.0.0.1:18011/predict`
 - `GET /health`
 - `GET /model/info`
 - `GET /model/input-schema` — định nghĩa kiểu/đơn vị/nullability dùng chung cho giao diện.
@@ -89,7 +89,34 @@ Home Credit, không mặc định VND, không suy kỳ thu nhập. Cột thừa,
 số tiền không dương và ngày dương không hợp lệ đều bị từ chối.
 
 Phản hồi: `payment_difficulty_probability`, `other_outcome_probability`, lớp tại
-`classification_threshold=0.5`, `data_source`, `model_version`, `imputed_features` và
+`classification_threshold` đọc từ metadata, `data_source`, `model_version`, `deployment_number`, `imputed_features` và
 điểm hồ sơ minh họa. Không gọi `1-p` là khả năng trả nợ đầy đủ. `risk_level=NOT_VALIDATED`
 và `risk_bands_validated=false`; không dùng ngưỡng synthetic 0,20/0,45. SHAP chưa triển
 khai cho hợp đồng mới nên trả danh sách rỗng kèm giải thích, không dùng heuristic giả.
+
+
+
+## Phiên bản và huấn luyện
+
+| Endpoint | Vai trò | Kết quả |
+|---|---|---|
+| `GET /api/models/deployments` | Admin, Officer | Lịch sử cấp số, bản đang phục vụ và trạng thái artifact. |
+| `GET /api/models/curves` | Admin, Officer | Điểm PR, ROC và ngưỡng của mã artifact trả về. Bản gốc có thể thiếu dữ liệu đường cong. |
+| `GET /api/models/training?page=1` | Admin | Trạng thái dataset, tác vụ gần nhất và lịch sử phân trang. |
+| `POST /api/models/training` | Admin | `202` khi nhận yêu cầu, `409` khi dataset chưa sẵn sàng hoặc đang có tác vụ. Backend lấy người thực hiện từ JWT. |
+| `POST /api/models/training/activate/{version}` | Admin | Xác minh và kích hoạt lại bản đã lưu. `404` nếu thiếu artifact, `422` khi xác minh thất bại, `409` khi đang huấn luyện. |
+
+ML Service cung cấp các endpoint nội bộ tương ứng `/model/deployments`, `/model/curves`, `/training` và `/training/activate/{version}`. Các yêu cầu `/training` cần header nội bộ `X-ML-Training-Token` do Backend chuyển từ cấu hình. Frontend dùng JWT.
+
+## Nhập hồ sơ từ Excel
+
+Admin và Officer có quyền dùng các endpoint dưới tiền tố `/api/credit-cases/imports`.
+
+| Endpoint | Hợp đồng |
+|---|---|
+| `GET /template` | Tải XLSX mẫu tiếng Việt. |
+| `POST /preview` | Multipart gồm `file` và `confirm_source_unit=true`. Tối đa 5 MB, 5.000 dòng, XLSX hoặc CSV UTF-8. Trả mã phiên, số dòng hợp lệ, các dòng xem trước và lỗi. |
+| `POST /{id}/commit` | Nhập tối đa 200 dòng hợp lệ chưa xử lý. Gọi tiếp cho đến khi `complete=true`. Kết quả gồm `processed`, `imported` và `first_case_id` nếu có. |
+| `GET /{id}/errors` | Tải CSV UTF-8 chứa lỗi dòng/cột. |
+
+Phiên thuộc về người tạo và hết hạn sau 24 giờ. ML Service dùng `POST /validate/batch` để áp dụng cùng schema dự đoán cho tối đa 100 dòng mỗi yêu cầu. Hồ sơ nhập chưa có nhãn, có thể được dự đoán bằng `POST /api/credit-cases/{id}/score` với `expected_revision`. Kết quả lớp 1 nếu xác suất lớn hơn hoặc bằng ngưỡng của artifact, lớp 0 trong trường hợp còn lại.

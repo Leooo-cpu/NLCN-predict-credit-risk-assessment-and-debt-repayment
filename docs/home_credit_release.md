@@ -1,5 +1,8 @@
 # Home Credit v1 — kết quả thật và tích hợp dự đoán
 
+> Tài liệu ghi lại kết quả NLCN trước lần hiệu chỉnh xác suất và ngưỡng tháng 12. Xem [báo cáo chạy mới](ml_retraining_report.md) để tra phương pháp, kết quả và phiên bản hiện tại.
+
+
 > **Cập nhật luồng sử dụng:** Theo yêu cầu tiếp theo, dữ liệu demo trong database đã được
 > sao lưu/xóa và thay bằng 307511 hồ sơ Home Credit. Dự đoán đã gắn hồ sơ, lưu snapshot
 > và lịch sử. Mô hình và kết quả CV/Test bên dưới không đổi. Xem

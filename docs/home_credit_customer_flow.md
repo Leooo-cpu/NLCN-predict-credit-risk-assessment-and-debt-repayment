@@ -1,6 +1,28 @@
 # Khách hàng → hồ sơ Home Credit → dự đoán → lịch sử
 
-## Trạng thái đã thực hiện trên Docker
+## Nhập và đánh giá hồ sơ Local
+
+1. Vào **Khách hàng** và chọn **Nhập hồ sơ từ Excel**. Tải tệp mẫu `.xlsx` có trang **Hướng dẫn**.
+2. Điền tên hồ sơ, số tiền vay, tuổi (năm) và loại hợp đồng. Mã hồ sơ, số tiền trả theo kỳ, số năm làm việc và nghề nghiệp có thể để trống theo mẫu. Dùng dấu chấm cho phần thập phân khi lưu CSV UTF-8. Giữ thang tiền Home Credit và xác nhận trong hộp thoại trước khi tải lên.
+3. Chọn hoặc kéo thả tệp `.xlsx` hoặc `.csv`. Giới hạn 5 MB và 5.000 dòng. Bấm **Kiểm tra và xem trước**. Hồ sơ trùng mã hoặc trùng tên và đầu vào được báo lỗi theo dòng và cột. CSV lỗi có thể tải xuống để sửa.
+4. Xác nhận nhập các dòng hợp lệ. NLCN lưu theo lô tối đa 200 dòng. Có thể tiếp tục phiên nhập chưa xong trong 24 giờ. Hồ sơ nhập được lưu riêng để phục vụ và không có nhãn TARGET.
+5. Mở **Đánh giá hồ sơ vừa nhập** hoặc tìm hồ sơ theo mã trong danh sách. Bấm **Dự đoán và lưu kết quả** cho từng hồ sơ. **Lịch sử dự đoán** cho biết kết quả, phiên bản dữ liệu đầu vào, phiên bản mô hình, ngưỡng và thời điểm của mỗi lần chấm.
+
+## Quy trình
+
+```mermaid
+flowchart LR
+  A["Tải mẫu và điền hồ sơ"] --> B["Kiểm tra tệp và xem trước"]
+  B --> C{"Có dòng hợp lệ?"}
+  C -->|Có| D["Xác nhận nhập các dòng hợp lệ"]
+  B --> E["Tải CSV lỗi và chỉnh sửa"]
+  E --> B
+  D --> F["Mở một hồ sơ"]
+  F --> G["Dự đoán và lưu"]
+  G --> H["Xem lịch sử"]
+```
+
+## Nghiệm thu Docker trước đợt tích hợp tháng 12
 
 - Đã import **307511** dòng thật từ `application_train.csv`, SHA256
   `52e96b895b1112e1c853f670e58372719c8441c5ed1c57ac2f7fad559d784f5f`.
@@ -21,7 +43,7 @@ của dòng CSV ban đầu, không tự biến thành ground truth cho đầu v�
 
 ## Cách dùng
 
-1. Mở `http://localhost:3000`, đăng nhập tài khoản hiện có.
+1. Mở `http://127.0.0.1:15173` khi chạy script Local và đăng nhập.
 2. Chọn **Khách hàng** hoặc **Hồ sơ và dự đoán**; tìm theo mã hồ sơ.
 3. Bấm tên hồ sơ để xem số tiền, annuity, nghề, ngày sinh/ngày bắt đầu công việc và
    loại hợp đồng từ dữ liệu thật. Không hiển thị số tiền Home Credit như VND.
@@ -37,9 +59,7 @@ khách hàng không cần tài khoản. Hồ sơ bị sửa sẽ làm kết qu�
 Mỗi kết quả lịch sử vẫn giữ snapshot riêng. Request revision cũ trả 409, lỗi ML không
 tạo kết quả giả. API kiểm tra đầu vào trực tiếp bằng schema canonical của ML Service.
 
-Đầu ra giữ đúng sự kiện khó khăn thanh toán Home Credit. Xác suất chưa hiệu chỉnh,
-không gán nhóm rủi ro cũ 0.20/0.45. Không đưa TARGET/SK_ID_CURR vào mô hình.
-Pipeline, tiêu chí chọn AP và kết quả Test ở bước trước không bị thay đổi.
+Đầu ra giữ đúng sự kiện khó khăn thanh toán Home Credit. Ngưỡng phân lớp và trạng thái hiệu chỉnh theo phiên bản đang phục vụ. Nhóm rủi ro vẫn ở trạng thái chưa xác nhận. Xem [báo cáo các ngưỡng của NLCN](ml_retraining_report.md).
 
 ## Lưu trữ và API
 
