@@ -51,7 +51,16 @@ npm.cmd --prefix frontend ci
 | Backend và Swagger | http://127.0.0.1:18010/docs |
 | ML Service và Swagger | http://127.0.0.1:18011/docs |
 
-Khởi động lại bằng `.\stop-local.ps1` rồi `.\start-local.ps1 -NoBrowser`. Có thể đổi cổng bằng `-FrontendPort`, `-BackendPort`, `-MLPort`. Thư mục `reports/nlcn-local-runtime` chứa nhật ký và trạng thái tiến trình. Dừng dịch vụ giữ SQLite tại `backend/credit_risk_demo.db` và artifact tại `ml-service/artifacts`. Script tạo token Local riêng và truyền cùng giá trị cho Backend và ML Service. Các cổng phải trống hoặc thuộc tiến trình NLCN do script quản lý.
+Khởi động lại bằng `.\stop-local.ps1` rồi `.\start-local.ps1 -NoBrowser`. Có thể đổi cổng bằng `-FrontendPort`, `-BackendPort`, `-MLPort`. Thư mục `reports/nlcn-local-runtime` chứa nhật ký và trạng thái tiến trình. Script tạo token Local riêng và truyền cùng giá trị cho Backend và ML Service. Các cổng phải trống hoặc thuộc tiến trình NLCN do script quản lý.
+
+**Dùng dữ liệu NLCN đã lưu trong PostgreSQL.** Giữ container PostgreSQL cũ đang chạy và đặt `DATABASE_URL` trong `backend/.env` theo cổng PostgreSQL đã công bố trên máy Windows. Cấu hình mẫu dùng cổng 5432 và cơ sở dữ liệu `credit_risk`.
+
+```dotenv
+DATABASE_URL=postgresql+psycopg2://USER:PASSWORD@127.0.0.1:5432/credit_risk
+SEED_ON_STARTUP=false
+```
+
+`DATABASE_URL` của tiến trình được ưu tiên hơn tệp `backend/.env`. Khi không cấu hình, Backend dùng SQLite tại `backend/credit_risk_demo.db`. SQLite và volume PostgreSQL có dữ liệu riêng. Script kiểm tra kết nối khi khởi động và in đích cơ sở dữ liệu đã chọn. Đổi cổng Frontend hoặc Backend không đổi cơ sở dữ liệu.
 
 ML Service cần artifact NLCN đã được xác minh. Bản sao chỉ có mã nguồn cần tạo artifact bằng CLI bên dưới trước lần khởi động đầu tiên. Muốn mở phần huấn luyện trên giao diện, đặt `home-credit-default-risk` cạnh repository hoặc trỏ `HOME_CREDIT_DATA_DIR` đến thư mục chứa hai CSV gốc.
 
@@ -66,7 +75,7 @@ docker compose up --build
 docker compose -f docker-compose.yml -f docker-compose.home-credit.yml up --build
 ```
 
-Cấu hình cùng `ML_TRAINING_TOKEN` qua biến môi trường hoặc `.env` Local và chuẩn bị artifact NLCN trong volume `ml_artifacts` trước khi chạy. Từ máy không có artifact, có thể huấn luyện bằng lệnh CLI bên dưới, hoặc chạy lệnh tương đương bằng Python trong container có volume và dữ liệu gắn vào. ML Service nạp `deployment_state.sqlite3` nếu đã có. Khi tạo volume mới từ artifact đang dùng, sao lưu và chuyển cả thư mục artifact cùng SQLite triển khai. Docker và PostgreSQL chưa được kiểm thử trong lượt tích hợp này.
+Cấu hình cùng `ML_TRAINING_TOKEN` qua biến môi trường hoặc `.env` Local và chuẩn bị artifact NLCN trong volume `ml_artifacts` trước khi chạy. Từ máy chưa có artifact, có thể huấn luyện bằng lệnh CLI bên dưới hoặc chạy lệnh tương đương trong container có volume và dữ liệu gắn vào. ML Service nạp `deployment_state.sqlite3` nếu đã có. Khi tạo volume mới từ artifact đang dùng, sao lưu và chuyển cả thư mục artifact cùng SQLite triển khai.
 
 ## Huấn luyện bằng CLI
 

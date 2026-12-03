@@ -72,7 +72,9 @@ def list_predictions(q: str | None = None, page: int = Query(1, ge=1), page_size
 
 @router.get("/summary")
 def summary(db: Session = Depends(get_db), _=Depends(read)):
-    return {"total_cases": db.query(CreditCase).count(),
+    source_counts = dict(db.query(CreditCase.source, func.count()).group_by(CreditCase.source).all())
+    return {"total_cases": sum(source_counts.values()),
+            "source_counts": source_counts,
             "total_predictions": db.query(CreditPrediction).count(),
             "assessed_cases": db.query(func.count(func.distinct(CreditPrediction.case_id))).scalar(),
             "source": "Home Credit Default Risk / application_train.csv",

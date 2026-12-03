@@ -70,6 +70,8 @@ def test_preview_errors_confirm_batches_and_replay(client, monkeypatch):
     duplicate = preview(client, headers, workbook([row(0, "case-0")])).json()
     assert duplicate["valid"] == 0 and "đã có" in duplicate["errors"][0]["message"]
     assert client.get("/api/credit-cases", params={"q": "CASE-204"}, headers=headers).json()["total"] == 1
+    summary = client.get("/api/credit-cases/summary", headers=headers).json()
+    assert summary["total_cases"] == 205 and summary["source_counts"] == {"excel_import": 205}
     with SessionLocal() as db:
         assert db.scalar(select(func.count()).select_from(CreditCase)) == 205
         assert db.scalar(select(func.count()).select_from(CreditCase).where(CreditCase.reference_target.is_not(None))) == 0

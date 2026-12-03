@@ -19,7 +19,6 @@ if (-not $Python) {
     if (Test-Path -LiteralPath $sharedPython -PathType Leaf) { $Python = $sharedPython }
 }
 $Python = [IO.Path]::GetFullPath($Python)
-$database = Join-Path $PSScriptRoot 'backend/credit_risk_demo.db'
 $artifacts = Join-Path $PSScriptRoot 'ml-service/artifacts'
 $vite = Join-Path $PSScriptRoot 'frontend/node_modules/vite/bin/vite.js'
 if (@($BackendPort, $MLPort, $FrontendPort | Select-Object -Unique).Count -ne 3) {
@@ -52,7 +51,6 @@ function Wait-LocalService($service, $record) {
 $runtimeLock = Lock-LocalRuntime
 $started = @()
 $environment = @{
-    DATABASE_URL = 'sqlite:///' + $database.Replace('\', '/')
     ARTIFACT_DIR = $artifacts
     ML_SERVICE_URL = $mlUrl
     VITE_API_BASE_URL = $backendUrl
@@ -60,7 +58,6 @@ $environment = @{
     PYTHONUTF8 = '1'
     OMP_NUM_THREADS = '4'
     OPENBLAS_NUM_THREADS = '4'
-    SEED_ON_STARTUP = 'true'
     HOME_CREDIT_DATA_DIR = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../home-credit-default-risk'))
 }
 if ($env:HOME_CREDIT_DATA_DIR) {
@@ -92,20 +89,38 @@ try {
     }
     $checkDatabase = @'
 import sqlite3
-import sys
 from pathlib import Path
+import sys
 
 import fastapi, uvicorn, sqlalchemy, sklearn, joblib, pandas, xgboost, httpx, multipart
 from jose import jwt
+from app.config import get_settings
+from sqlalchemy.engine import make_url
 
 assert sys.version_info >= (3, 11), 'Use Python 3.11 or later'
-path = Path(sys.argv[1])
-if path.is_file():
-    with sqlite3.connect(path.as_uri() + '?mode=ro', uri=True) as db:
-        assert db.execute('PRAGMA quick_check').fetchone() == ('ok',), 'SQLite integrity check failed'
+url = make_url(get_settings().database_url)
+if url.get_backend_name() == 'sqlite':
+    path = Path(url.database or ':memory:')
+    if path.is_file():
+        with sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True) as db:
+            assert db.execute('PRAGMA quick_check').fetchone() == ('ok',), 'SQLite integrity check failed'
+    print(f'SQLite {path.resolve()}')
+elif url.get_backend_name() == 'postgresql':
+    engine = sqlalchemy.create_engine(url, connect_args={'connect_timeout': 5})
+    with engine.connect() as db:
+        db.execute(sqlalchemy.text('SELECT 1'))
+    engine.dispose()
+    print(f'PostgreSQL {url.host}:{url.port or 5432}/{url.database}')
+else:
+    raise ValueError('NLCN supports SQLite and PostgreSQL')
 '@
-    & $python -c $checkDatabase $database
-    if ($LASTEXITCODE -ne 0) { throw 'Python dependencies or NLCN SQLite data failed validation.' }
+    Push-Location (Join-Path $PSScriptRoot 'backend')
+    try {
+        $databaseTarget = & $python -c $checkDatabase
+        if ($LASTEXITCODE -ne 0) { throw 'Python dependencies or the configured NLCN database failed validation.' }
+    } finally {
+        Pop-Location
+    }
 
     $node = (Get-Command node.exe -CommandType Application).Source
     & $node -e "if (+process.versions.node.split('.')[0] < 20) process.exit(1)"
@@ -133,6 +148,9 @@ if path.is_file():
         if ($record -and (Get-LocalProcess $record)) {
             if ($record.port -ne $service.port -or $record.backendPort -ne $BackendPort -or $record.mlPort -ne $MLPort) {
                 throw 'NLCN is running with different ports. Run stop-local.ps1 first.'
+            }
+            if ($service.name -eq 'backend' -and $record.database -ne $databaseTarget) {
+                throw 'The Backend database setting changed. Run stop-local.ps1 before restarting.'
             }
             $managed[$service.name] = $record
         } else {
@@ -163,6 +181,7 @@ if path.is_file():
             $record = [pscustomobject]@{
                 name = $service.name; pid = $process.Id; startedAt = $process.StartTime.ToUniversalTime().Ticks.ToString()
                 port = $service.port; backendPort = $BackendPort; mlPort = $MLPort
+                database = if ($service.name -eq 'backend') { $databaseTarget }
             }
             $started += $record
             $record | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $runtimeDir "$($service.name).json") -Encoding UTF8
@@ -171,6 +190,7 @@ if path.is_file():
     }
     $model = Invoke-RestMethod -Uri "$mlUrl/model/info" -TimeoutSec 5
     Write-Host "NLCN ready. Frontend $frontendUrl | Backend $backendUrl | ML $mlUrl ($($model.version))"
+    Write-Host "Backend database $databaseTarget"
 } catch {
     foreach ($record in $started) {
         try {
