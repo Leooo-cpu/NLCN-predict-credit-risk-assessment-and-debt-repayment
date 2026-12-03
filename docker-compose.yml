@@ -1,14 +1,13 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: credit-risk-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-credit_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-credit_password_demo}
       POSTGRES_DB: ${POSTGRES_DB:-credit_risk}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${NLCN_POSTGRES_PORT:-15432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./database/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
@@ -23,7 +22,6 @@ services:
     build:
       context: ./ml-service
       dockerfile: Dockerfile
-    container_name: credit-risk-ml
     restart: unless-stopped
     environment:
       ML_SERVICE_HOST: 0.0.0.0
@@ -33,8 +31,9 @@ services:
       CREDIT_SCORE_MAX: ${CREDIT_SCORE_MAX:-850}
       CREDIT_SCORE_RANGE: ${CREDIT_SCORE_RANGE:-550}
       ARTIFACT_DIR: /app/artifacts
+      ML_TRAINING_TOKEN: ${ML_TRAINING_TOKEN:-}
     ports:
-      - "${ML_SERVICE_PORT:-8001}:8001"
+      - "127.0.0.1:${NLCN_ML_PORT:-18021}:8001"
     volumes:
       - ml_artifacts:/app/artifacts
     healthcheck:
@@ -48,15 +47,15 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: credit-risk-backend
     restart: unless-stopped
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg2://credit_user:credit_password_demo@postgres:5432/credit_risk}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-change-this-demo-secret-key-not-for-production}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
       JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-480}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:5173}
-      ML_SERVICE_URL: ${ML_SERVICE_URL:-http://ml-service:8001}
+      CORS_ORIGINS: ${NLCN_CORS_ORIGINS:-http://127.0.0.1:13000,http://localhost:13000}
+      ML_SERVICE_URL: ${NLCN_ML_SERVICE_URL:-http://ml-service:8001}
+      ML_TRAINING_TOKEN: ${ML_TRAINING_TOKEN:-}
       LOW_RISK_THRESHOLD: ${LOW_RISK_THRESHOLD:-0.20}
       MEDIUM_RISK_THRESHOLD: ${MEDIUM_RISK_THRESHOLD:-0.45}
       CREDIT_SCORE_MAX: ${CREDIT_SCORE_MAX:-850}
@@ -66,7 +65,7 @@ services:
       ADMIN_FULL_NAME: ${ADMIN_FULL_NAME:-Quản trị hệ thống}
       SEED_ON_STARTUP: "true"
     ports:
-      - "${BACKEND_PORT:-8000}:8000"
+      - "127.0.0.1:${NLCN_BACKEND_PORT:-18020}:8000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -83,11 +82,10 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
-    container_name: credit-risk-frontend
+        VITE_API_BASE_URL: ${NLCN_VITE_API_BASE_URL:-http://127.0.0.1:${NLCN_BACKEND_PORT:-18020}}
     restart: unless-stopped
     ports:
-      - "${FRONTEND_PORT:-3000}:80"
+      - "127.0.0.1:${NLCN_FRONTEND_PORT:-13000}:80"
     depends_on:
       backend:
         condition: service_healthy
