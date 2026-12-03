@@ -118,6 +118,9 @@ export interface ModelInfo {
   id: number;
   model_name: string;
   version: string;
+  deployment_number: number | null;
+  classification_threshold: number | null;
+  artifact_available: boolean;
   algorithm: string;
   training_dataset: string;
   metrics_json?: Record<string, unknown> | null;
@@ -126,15 +129,38 @@ export interface ModelInfo {
   credit_score_formula?: string;
 }
 
+export interface ThresholdMetrics {
+  threshold: number;
+  accuracy: number;
+  precision: number;
+  recall: number;
+  f1: number;
+  f2: number;
+  specificity: number;
+  alert_rate: number;
+  confusion_matrix: [number, number][];
+}
+
 export interface ServingModel {
   version: string;
+  deployment_number: number | null;
   algorithm: string;
   training_dataset: string;
   selection_policy: string;
   classification_threshold: number;
+  threshold_selection?: { f1: ThresholdMetrics; f2: ThresholdMetrics; baseline: ThresholdMetrics };
+  test_partition?: "historical_nlcn_holdout_seed_42";
   credit_score_formula: string;
-  cv_results: { models: Record<string, { summary: { ap_mean: number; ap_std: number; roc_auc_mean: number; roc_auc_std: number } }> };
-  test_metrics: Record<string, unknown>;
+  probability_calibrated: boolean;
+  cv_results: { models: Record<string, {
+    folds: { fold: number; ap: number }[];
+    summary: { ap_mean: number; ap_std: number; roc_auc_mean: number; roc_auc_std: number };
+  }> };
+  test_metrics: {
+    rows: number; ap: number; roc_auc: number; accuracy: number; precision: number; recall: number;
+    f1: number; f2?: number; specificity?: number; confusion_matrix: number[][];
+    threshold_comparison?: Record<"baseline" | "f1" | "f2", ThresholdMetrics>;
+  };
   risk_bands: { status: string };
 }
 
@@ -155,5 +181,6 @@ export interface HomeCreditPrediction {
   risk_level: string;
   imputed_features: string[];
   outcome_definition: string;
+  probability_calibrated: boolean;
   disclaimer: string;
 }
