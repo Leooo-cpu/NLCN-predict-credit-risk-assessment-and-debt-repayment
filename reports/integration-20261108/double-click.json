@@ -1,0 +1,13 @@
+{
+  "at": "2026-11-08T15:04:57.915Z",
+  "case_id": 307512,
+  "mocked": false,
+  "action": "Two synchronous DOM clicks on the real prediction submit button",
+  "TC10": true,
+  "requests": [
+    {"method": "PUT", "url": "http://localhost:8000/api/credit-cases/307512/inputs"},
+    {"method": "POST", "url": "http://localhost:8000/api/credit-cases/307512/score"}
+  ],
+  "status": 201,
+  "note": "Additional prediction 5 at revision 3 was retained after the two-snapshot SQL verification. This verifies the UI pending guard, not API idempotency."
+}

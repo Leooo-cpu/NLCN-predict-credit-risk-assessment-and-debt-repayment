@@ -1,0 +1,641 @@
+{
+  "started_at": "2026-11-08T15:04:23.862256+00:00",
+  "api": "http://localhost:8000",
+  "ml": "http://localhost:8001",
+  "mocked": false,
+  "checks": [
+    {
+      "name": "TC07 missing Bearer",
+      "pass_": true
+    },
+    {
+      "name": "TC08 officer API forbidden",
+      "pass_": true
+    },
+    {
+      "name": "TC09 cannot create ADMIN",
+      "pass_": true,
+      "status": 400
+    },
+    {
+      "name": "TC09 cannot disable ADMIN",
+      "pass_": true,
+      "status": 400
+    },
+    {
+      "name": "TC01 valid",
+      "pass_": true,
+      "status": 200,
+      "response": {
+        "payment_difficulty_probability": 0.6411752700805664,
+        "other_outcome_probability": 0.3588247299194336,
+        "predicted_payment_difficulty": true,
+        "classification_threshold": 0.5,
+        "risk_level": "NOT_VALIDATED",
+        "risk_bands_validated": false,
+        "credit_score": 497.35,
+        "credit_score_is_simulated": true,
+        "model_version": "home-credit-v1-20261108",
+        "algorithm": "XGBoost",
+        "data_source": "Home Credit Default Risk / application_train.csv",
+        "outcome_definition": "Client with payment difficulties: late payment more than X days on at least one of the first Y installments (X/Y not disclosed).",
+        "probability_calibrated": false,
+        "imputed_features": [],
+        "shap_explanation": [],
+        "explanation_note": "Chưa triển khai SHAP cho hợp đồng Home Credit; không dùng heuristic mô phỏng.",
+        "disclaimer": "Ước lượng sự kiện TARGET=1 của Home Credit; 1-p không phải bảo đảm trả nợ đầy đủ. Điểm chỉ minh họa."
+      }
+    },
+    {
+      "name": "TC02 missing",
+      "pass_": true,
+      "status": 422,
+      "response": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "AMT_CREDIT"
+            ],
+            "msg": "Field required",
+            "input": {
+              "AMT_ANNUITY": 13189.5,
+              "DAYS_BIRTH": -12298,
+              "DAYS_EMPLOYED": -946,
+              "NAME_CONTRACT_TYPE": "Cash loans",
+              "OCCUPATION_TYPE": "Laborers",
+              "amount_unit": "HOME_CREDIT_SOURCE"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "TC03 forbidden",
+      "pass_": true,
+      "status": 422,
+      "response": {
+        "detail": [
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "body",
+              "TARGET"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": 1
+          },
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "body",
+              "SK_ID_CURR"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": 100001
+          }
+        ]
+      }
+    },
+    {
+      "name": "TC12 backend saved result equals direct real ML",
+      "pass_": true,
+      "prediction_id": 4
+    },
+    {
+      "name": "TC12 backend saved result equals direct real ML",
+      "pass_": true,
+      "prediction_id": 3
+    },
+    {
+      "name": "TC15 create dedicated concurrent fixture",
+      "pass_": true
+    },
+    {
+      "name": "TC15 concurrent PUT same revision",
+      "pass_": true,
+      "results": [
+        {
+          "status": 409,
+          "amount": 310000
+        },
+        {
+          "status": 200,
+          "amount": 320000
+        }
+      ],
+      "saved_revision": 2
+    },
+    {
+      "name": "TC12 independent PostgreSQL equals browser history",
+      "pass_": true
+    },
+    {
+      "name": "TC12 SQL audit has both score events",
+      "pass_": true
+    }
+  ],
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/api/credit-cases",
+      "status": 401,
+      "ms": 191.61
+    },
+    {
+      "method": "GET",
+      "path": "/api/users",
+      "status": 403,
+      "ms": 193.32
+    },
+    {
+      "method": "POST",
+      "path": "/api/users",
+      "status": 400,
+      "ms": 218.02
+    },
+    {
+      "method": "PUT",
+      "path": "/api/users/1",
+      "status": 400,
+      "ms": 216.38
+    },
+    {
+      "method": "POST",
+      "path": "/predict",
+      "status": 200,
+      "ms": 216.89
+    },
+    {
+      "method": "POST",
+      "path": "/predict",
+      "status": 422,
+      "ms": 178.31
+    },
+    {
+      "method": "POST",
+      "path": "/predict",
+      "status": 422,
+      "ms": 196.57
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512/predictions",
+      "status": 200,
+      "ms": 214.44
+    },
+    {
+      "method": "POST",
+      "path": "/predict",
+      "status": 200,
+      "ms": 203.86
+    },
+    {
+      "method": "POST",
+      "path": "/predict",
+      "status": 200,
+      "ms": 273.95
+    },
+    {
+      "method": "POST",
+      "path": "/api/credit-cases",
+      "status": 201,
+      "ms": 350.81
+    },
+    {
+      "method": "PUT",
+      "path": "/api/credit-cases/307513/inputs",
+      "status": 200,
+      "ms": 457.69
+    },
+    {
+      "method": "PUT",
+      "path": "/api/credit-cases/307513/inputs",
+      "status": 409,
+      "ms": 465.35
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307513",
+      "status": 200,
+      "ms": 328.03
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 608.97
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 618.66
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 625.72
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 625.99
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 564.13
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 565.95
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 572.61
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 587.93
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 544.91
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 554.96
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 565.54
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 566.47
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 598.27
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 591.5
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 602.23
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 600.37
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 556.35
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 555.54
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 530.68
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 536.38
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 517.98
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 532.17
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 511.12
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 536.33
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 551.26
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 550.35
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 547.57
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 555.75
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 580.47
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 598.74
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 594.44
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 593.86
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 639.74
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 638.12
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 638.62
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 646.56
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 549.54
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 539.38
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 560.13
+    },
+    {
+      "method": "GET",
+      "path": "/api/credit-cases/307512",
+      "status": 200,
+      "ms": 559.78
+    }
+  ],
+  "concurrent_case_id": 307513,
+  "benchmark": {
+    "requests": 40,
+    "concurrency": 4,
+    "endpoint": "GET /api/credit-cases/307512",
+    "p50_ms": 565.7563999993727,
+    "p95_ms": 638.6322000034852,
+    "throughput_rps": 6.924971928331519,
+    "errors": 0,
+    "elapsed_seconds": 5.7761966999969445,
+    "samples": [
+      {
+        "status": 200,
+        "ms": 608.9841000066372
+      },
+      {
+        "status": 200,
+        "ms": 618.6759999982314
+      },
+      {
+        "status": 200,
+        "ms": 625.7389999955194
+      },
+      {
+        "status": 200,
+        "ms": 626.0003999923356
+      },
+      {
+        "status": 200,
+        "ms": 564.140700007556
+      },
+      {
+        "status": 200,
+        "ms": 565.9591000003275
+      },
+      {
+        "status": 200,
+        "ms": 587.9452999943169
+      },
+      {
+        "status": 200,
+        "ms": 572.6246999984141
+      },
+      {
+        "status": 200,
+        "ms": 544.9181999865687
+      },
+      {
+        "status": 200,
+        "ms": 554.9678999959724
+      },
+      {
+        "status": 200,
+        "ms": 565.5536999984179
+      },
+      {
+        "status": 200,
+        "ms": 566.4823999977671
+      },
+      {
+        "status": 200,
+        "ms": 598.2854000030784
+      },
+      {
+        "status": 200,
+        "ms": 591.5129000059096
+      },
+      {
+        "status": 200,
+        "ms": 602.2482000116725
+      },
+      {
+        "status": 200,
+        "ms": 600.3821999911452
+      },
+      {
+        "status": 200,
+        "ms": 556.3609000091674
+      },
+      {
+        "status": 200,
+        "ms": 555.5540000059409
+      },
+      {
+        "status": 200,
+        "ms": 530.6878999981564
+      },
+      {
+        "status": 200,
+        "ms": 536.3914000045042
+      },
+      {
+        "status": 200,
+        "ms": 517.9954000050202
+      },
+      {
+        "status": 200,
+        "ms": 532.1779000078095
+      },
+      {
+        "status": 200,
+        "ms": 536.3435000035679
+      },
+      {
+        "status": 200,
+        "ms": 511.13559999794234
+      },
+      {
+        "status": 200,
+        "ms": 551.268600000185
+      },
+      {
+        "status": 200,
+        "ms": 550.3649000020232
+      },
+      {
+        "status": 200,
+        "ms": 555.7599000021582
+      },
+      {
+        "status": 200,
+        "ms": 547.579299993231
+      },
+      {
+        "status": 200,
+        "ms": 580.480799995712
+      },
+      {
+        "status": 200,
+        "ms": 598.751400000765
+      },
+      {
+        "status": 200,
+        "ms": 594.4503000064287
+      },
+      {
+        "status": 200,
+        "ms": 593.8717000099132
+      },
+      {
+        "status": 200,
+        "ms": 639.7494999982882
+      },
+      {
+        "status": 200,
+        "ms": 638.1295000028331
+      },
+      {
+        "status": 200,
+        "ms": 638.6322000034852
+      },
+      {
+        "status": 200,
+        "ms": 646.5729000046849
+      },
+      {
+        "status": 200,
+        "ms": 549.5554000081029
+      },
+      {
+        "status": 200,
+        "ms": 560.1391000091098
+      },
+      {
+        "status": 200,
+        "ms": 559.7879999986617
+      },
+      {
+        "status": 200,
+        "ms": 539.3864000070607
+      }
+    ],
+    "scope": "HTTP client creation and round trip included; local short read-only smoke; no SLA supplied"
+  },
+  "local_artifact_sha256": "1bd857f7bb44edcc7e6e48280e22368cf702580d2c715df42659e9070b8de2d2",
+  "finished_at": "2026-11-08T15:04:33.837645+00:00"
+}

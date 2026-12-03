@@ -1,0 +1,85 @@
+{
+  "case_id": 307512,
+  "server": {
+    "version": "PostgreSQL 16.15 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "database": "credit_risk"
+  },
+  "case": {
+    "id": 307512,
+    "display_name": "E2E REAL 1794150104580",
+    "input_revision": 2,
+    "inputs_json": {
+      "AMT_CREDIT": 300000.0,
+      "DAYS_BIRTH": -12298,
+      "AMT_ANNUITY": 13189.5,
+      "amount_unit": "HOME_CREDIT_SOURCE",
+      "DAYS_EMPLOYED": -946,
+      "OCCUPATION_TYPE": "Laborers",
+      "NAME_CONTRACT_TYPE": "Cash loans"
+    }
+  },
+  "predictions": [
+    {
+      "id": 4,
+      "case_id": 307512,
+      "input_revision": 2,
+      "inputs_snapshot": {
+        "AMT_CREDIT": 300000.0,
+        "DAYS_BIRTH": -12298,
+        "AMT_ANNUITY": 13189.5,
+        "amount_unit": "HOME_CREDIT_SOURCE",
+        "DAYS_EMPLOYED": -946,
+        "OCCUPATION_TYPE": "Laborers",
+        "NAME_CONTRACT_TYPE": "Cash loans"
+      },
+      "model_version": "home-credit-v1-20261108",
+      "payment_difficulty_probability": "0.6445506811"
+    },
+    {
+      "id": 3,
+      "case_id": 307512,
+      "input_revision": 1,
+      "inputs_snapshot": {
+        "AMT_CREDIT": 227520.0,
+        "DAYS_BIRTH": -12298,
+        "AMT_ANNUITY": 13189.5,
+        "amount_unit": "HOME_CREDIT_SOURCE",
+        "DAYS_EMPLOYED": -946,
+        "OCCUPATION_TYPE": "Laborers",
+        "NAME_CONTRACT_TYPE": "Cash loans"
+      },
+      "model_version": "home-credit-v1-20261108",
+      "payment_difficulty_probability": "0.6411752701"
+    }
+  ],
+  "audit": [
+    {
+      "action": "CREATE_CREDIT_CASE",
+      "entity_id": 307512,
+      "details_json": null
+    },
+    {
+      "action": "SCORE_CREDIT_CASE",
+      "entity_id": 307512,
+      "details_json": {
+        "model_version": "home-credit-v1-20261108",
+        "prediction_id": 3,
+        "input_revision": 1
+      }
+    },
+    {
+      "action": "UPDATE_CREDIT_INPUTS",
+      "entity_id": 307512,
+      "details_json": null
+    },
+    {
+      "action": "SCORE_CREDIT_CASE",
+      "entity_id": 307512,
+      "details_json": {
+        "model_version": "home-credit-v1-20261108",
+        "prediction_id": 4,
+        "input_revision": 2
+      }
+    }
+  ]
+}

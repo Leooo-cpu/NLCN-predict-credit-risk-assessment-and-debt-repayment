@@ -1,0 +1,420 @@
+{
+  "started_at": "2026-11-08T15:01:44.130Z",
+  "frontend": "http://localhost:3000",
+  "mocked": false,
+  "checks": [
+    {
+      "name": "TC12 UI create and score with real ML",
+      "pass": true,
+      "prediction": {
+        "id": 3,
+        "case_id": 307512,
+        "input_revision": 1,
+        "inputs_snapshot": {
+          "AMT_CREDIT": 227520,
+          "DAYS_BIRTH": -12298,
+          "AMT_ANNUITY": 13189.5,
+          "amount_unit": "HOME_CREDIT_SOURCE",
+          "DAYS_EMPLOYED": -946,
+          "OCCUPATION_TYPE": "Laborers",
+          "NAME_CONTRACT_TYPE": "Cash loans"
+        },
+        "model_version": "home-credit-v1-20261108",
+        "algorithm": "XGBoost",
+        "data_source": "Home Credit Default Risk / application_train.csv",
+        "payment_difficulty_probability": "0.6411752701",
+        "predicted_payment_difficulty": true,
+        "classification_threshold": "0.5000000000",
+        "risk_level": "NOT_VALIDATED",
+        "credit_score": "497.35",
+        "response_json": {
+          "algorithm": "XGBoost",
+          "disclaimer": "Ước lượng sự kiện TARGET=1 của Home Credit; 1-p không phải bảo đảm trả nợ đầy đủ. Điểm chỉ minh họa.",
+          "risk_level": "NOT_VALIDATED",
+          "data_source": "Home Credit Default Risk / application_train.csv",
+          "credit_score": 497.35,
+          "model_version": "home-credit-v1-20261108",
+          "explanation_note": "Chưa triển khai SHAP cho hợp đồng Home Credit; không dùng heuristic mô phỏng.",
+          "imputed_features": [],
+          "shap_explanation": [],
+          "outcome_definition": "Client with payment difficulties: late payment more than X days on at least one of the first Y installments (X/Y not disclosed).",
+          "risk_bands_validated": false,
+          "probability_calibrated": false,
+          "classification_threshold": 0.5,
+          "credit_score_is_simulated": true,
+          "other_outcome_probability": 0.3588247299194336,
+          "predicted_payment_difficulty": true,
+          "payment_difficulty_probability": 0.6411752700805664
+        },
+        "created_at": "2026-11-08T15:01:45.146839Z"
+      }
+    },
+    {
+      "name": "TC05 second saved snapshot",
+      "pass": true,
+      "prediction": {
+        "id": 4,
+        "case_id": 307512,
+        "input_revision": 2,
+        "inputs_snapshot": {
+          "AMT_CREDIT": 300000,
+          "DAYS_BIRTH": -12298,
+          "AMT_ANNUITY": 13189.5,
+          "amount_unit": "HOME_CREDIT_SOURCE",
+          "DAYS_EMPLOYED": -946,
+          "OCCUPATION_TYPE": "Laborers",
+          "NAME_CONTRACT_TYPE": "Cash loans"
+        },
+        "model_version": "home-credit-v1-20261108",
+        "algorithm": "XGBoost",
+        "data_source": "Home Credit Default Risk / application_train.csv",
+        "payment_difficulty_probability": "0.6445506811",
+        "predicted_payment_difficulty": true,
+        "classification_threshold": "0.5000000000",
+        "risk_level": "NOT_VALIDATED",
+        "credit_score": "495.50",
+        "response_json": {
+          "algorithm": "XGBoost",
+          "disclaimer": "Ước lượng sự kiện TARGET=1 của Home Credit; 1-p không phải bảo đảm trả nợ đầy đủ. Điểm chỉ minh họa.",
+          "risk_level": "NOT_VALIDATED",
+          "data_source": "Home Credit Default Risk / application_train.csv",
+          "credit_score": 495.5,
+          "model_version": "home-credit-v1-20261108",
+          "explanation_note": "Chưa triển khai SHAP cho hợp đồng Home Credit; không dùng heuristic mô phỏng.",
+          "imputed_features": [],
+          "shap_explanation": [],
+          "outcome_definition": "Client with payment difficulties: late payment more than X days on at least one of the first Y installments (X/Y not disclosed).",
+          "risk_bands_validated": false,
+          "probability_calibrated": false,
+          "classification_threshold": 0.5,
+          "credit_score_is_simulated": true,
+          "other_outcome_probability": 0.3554493188858032,
+          "predicted_payment_difficulty": true,
+          "payment_difficulty_probability": 0.6445506811141968
+        },
+        "created_at": "2026-11-08T15:01:45.903239Z"
+      }
+    },
+    {
+      "name": "TC05 TC12 reload and history match both snapshots",
+      "pass": true,
+      "history": [
+        {
+          "id": 4,
+          "case_id": 307512,
+          "input_revision": 2,
+          "inputs_snapshot": {
+            "AMT_CREDIT": 300000,
+            "DAYS_BIRTH": -12298,
+            "AMT_ANNUITY": 13189.5,
+            "amount_unit": "HOME_CREDIT_SOURCE",
+            "DAYS_EMPLOYED": -946,
+            "OCCUPATION_TYPE": "Laborers",
+            "NAME_CONTRACT_TYPE": "Cash loans"
+          },
+          "model_version": "home-credit-v1-20261108",
+          "algorithm": "XGBoost",
+          "data_source": "Home Credit Default Risk / application_train.csv",
+          "payment_difficulty_probability": "0.6445506811",
+          "predicted_payment_difficulty": true,
+          "classification_threshold": "0.5000000000",
+          "risk_level": "NOT_VALIDATED",
+          "credit_score": "495.50",
+          "response_json": {
+            "algorithm": "XGBoost",
+            "disclaimer": "Ước lượng sự kiện TARGET=1 của Home Credit; 1-p không phải bảo đảm trả nợ đầy đủ. Điểm chỉ minh họa.",
+            "risk_level": "NOT_VALIDATED",
+            "data_source": "Home Credit Default Risk / application_train.csv",
+            "credit_score": 495.5,
+            "model_version": "home-credit-v1-20261108",
+            "explanation_note": "Chưa triển khai SHAP cho hợp đồng Home Credit; không dùng heuristic mô phỏng.",
+            "imputed_features": [],
+            "shap_explanation": [],
+            "outcome_definition": "Client with payment difficulties: late payment more than X days on at least one of the first Y installments (X/Y not disclosed).",
+            "risk_bands_validated": false,
+            "probability_calibrated": false,
+            "classification_threshold": 0.5,
+            "credit_score_is_simulated": true,
+            "other_outcome_probability": 0.3554493188858032,
+            "predicted_payment_difficulty": true,
+            "payment_difficulty_probability": 0.6445506811141968
+          },
+          "created_at": "2026-11-08T15:01:45.903239Z"
+        },
+        {
+          "id": 3,
+          "case_id": 307512,
+          "input_revision": 1,
+          "inputs_snapshot": {
+            "AMT_CREDIT": 227520,
+            "DAYS_BIRTH": -12298,
+            "AMT_ANNUITY": 13189.5,
+            "amount_unit": "HOME_CREDIT_SOURCE",
+            "DAYS_EMPLOYED": -946,
+            "OCCUPATION_TYPE": "Laborers",
+            "NAME_CONTRACT_TYPE": "Cash loans"
+          },
+          "model_version": "home-credit-v1-20261108",
+          "algorithm": "XGBoost",
+          "data_source": "Home Credit Default Risk / application_train.csv",
+          "payment_difficulty_probability": "0.6411752701",
+          "predicted_payment_difficulty": true,
+          "classification_threshold": "0.5000000000",
+          "risk_level": "NOT_VALIDATED",
+          "credit_score": "497.35",
+          "response_json": {
+            "algorithm": "XGBoost",
+            "disclaimer": "Ước lượng sự kiện TARGET=1 của Home Credit; 1-p không phải bảo đảm trả nợ đầy đủ. Điểm chỉ minh họa.",
+            "risk_level": "NOT_VALIDATED",
+            "data_source": "Home Credit Default Risk / application_train.csv",
+            "credit_score": 497.35,
+            "model_version": "home-credit-v1-20261108",
+            "explanation_note": "Chưa triển khai SHAP cho hợp đồng Home Credit; không dùng heuristic mô phỏng.",
+            "imputed_features": [],
+            "shap_explanation": [],
+            "outcome_definition": "Client with payment difficulties: late payment more than X days on at least one of the first Y installments (X/Y not disclosed).",
+            "risk_bands_validated": false,
+            "probability_calibrated": false,
+            "classification_threshold": 0.5,
+            "credit_score_is_simulated": true,
+            "other_outcome_probability": 0.3588247299194336,
+            "predicted_payment_difficulty": true,
+            "payment_difficulty_probability": 0.6411752700805664
+          },
+          "created_at": "2026-11-08T15:01:45.146839Z"
+        }
+      ]
+    },
+    {
+      "name": "TC04 stale revision returns 409",
+      "pass": true,
+      "status": 409,
+      "body": {
+        "detail": "Đầu vào đã thay đổi. Tải lại hồ sơ trước khi dự đoán.",
+        "code": "STALE_CREDIT_INPUT"
+      }
+    },
+    {
+      "name": "TC08 officer cannot open users UI",
+      "pass": true,
+      "url": "http://localhost:3000/"
+    },
+    {
+      "name": "TC11 real API viewport 320",
+      "pass": true,
+      "width": 320,
+      "scroll": 305,
+      "client": 305
+    },
+    {
+      "name": "TC11 real API viewport 375",
+      "pass": true,
+      "width": 375,
+      "scroll": 360,
+      "client": 360
+    },
+    {
+      "name": "TC11 real API viewport 768",
+      "pass": true,
+      "width": 768,
+      "scroll": 753,
+      "client": 753
+    },
+    {
+      "name": "TC11 real API viewport 1024",
+      "pass": true,
+      "width": 1024,
+      "scroll": 1009,
+      "client": 1009
+    },
+    {
+      "name": "TC11 real API viewport 1440",
+      "pass": true,
+      "width": 1440,
+      "scroll": 1425,
+      "client": 1425
+    }
+  ],
+  "requests": [
+    {
+      "at": "2026-11-08T15:01:44.631Z",
+      "method": "GET",
+      "url": "http://localhost:8000/api/home-credit/input-schema",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T15:01:45.142Z",
+      "method": "POST",
+      "url": "http://localhost:8000/api/credit-cases",
+      "status": 201
+    },
+    {
+      "at": "2026-11-08T15:01:45.471Z",
+      "method": "POST",
+      "url": "http://localhost:8000/api/credit-cases/307512/score",
+      "status": 201
+    },
+    {
+      "at": "2026-11-08T15:01:45.496Z",
+      "method": "GET",
+      "url": "http://localhost:8000/api/credit-cases/307512/predictions",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T15:01:45.498Z",
+      "method": "GET",
+      "url": "http://localhost:8000/api/credit-cases/307512",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T15:01:45.722Z",
+      "method": "GET",
+      "url": "http://localhost:8000/api/credit-cases/307512/predictions",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T15:01:45.723Z",
+      "method": "GET",
+      "url": "http://localhost:8000/api/credit-cases/307512",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T15:01:45.744Z",
+      "method": "GET",
+      "url": "http://localhost:8000/api/home-credit/input-schema",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T15:01:45.901Z",
+      "method": "PUT",
+      "url": "http://localhost:8000/api/credit-cases/307512/inputs",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T15:01:45.947Z",
+      "method": "POST",
+      "url": "http://localhost:8000/api/credit-cases/307512/score",
+      "status": 201
+    },
+    {
+      "at": "2026-11-08T15:01:46.025Z",
+      "method": "GET",
+      "url": "http://localhost:8000/api/credit-cases/307512",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T15:01:46.025Z",
+      "method": "GET",
+      "url": "http://localhost:8000/api/credit-cases/307512/predictions",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T15:01:46.047Z",
+      "method": "GET",
+      "url": "http://localhost:8000/api/home-credit/input-schema",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T15:01:46.067Z",
+      "method": "GET",
+      "url": "http://localhost:8000/api/credit-cases/307512/predictions",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T15:01:46.212Z",
+      "method": "POST",
+      "url": "http://localhost:8000/api/credit-cases/307512/score",
+      "status": 409
+    },
+    {
+      "at": "2026-11-08T15:01:46.403Z",
+      "method": "GET",
+      "url": "http://localhost:8000/api/credit-cases/307512",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T15:01:46.403Z",
+      "method": "GET",
+      "url": "http://localhost:8000/api/credit-cases/307512/predictions",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T15:01:46.504Z",
+      "method": "GET",
+      "url": "http://localhost:8000/api/credit-cases/307512/predictions",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T15:01:46.504Z",
+      "method": "GET",
+      "url": "http://localhost:8000/api/credit-cases/307512",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T15:01:46.602Z",
+      "method": "GET",
+      "url": "http://localhost:8000/api/credit-cases/307512",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T15:01:46.603Z",
+      "method": "GET",
+      "url": "http://localhost:8000/api/credit-cases/307512/predictions",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T15:01:46.780Z",
+      "method": "GET",
+      "url": "http://localhost:8000/api/credit-cases/307512",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T15:01:46.780Z",
+      "method": "GET",
+      "url": "http://localhost:8000/api/credit-cases/307512/predictions",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T15:01:46.946Z",
+      "method": "GET",
+      "url": "http://localhost:8000/api/credit-cases/307512",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T15:01:46.947Z",
+      "method": "GET",
+      "url": "http://localhost:8000/api/credit-cases/307512/predictions",
+      "status": 200
+    }
+  ],
+  "case_id": 307512,
+  "display_name": "E2E REAL 1794150104580",
+  "responsive": [
+    {
+      "width": 320,
+      "scroll": 305,
+      "client": 305
+    },
+    {
+      "width": 375,
+      "scroll": 360,
+      "client": 360
+    },
+    {
+      "width": 768,
+      "scroll": 753,
+      "client": 753
+    },
+    {
+      "width": 1024,
+      "scroll": 1009,
+      "client": 1009
+    },
+    {
+      "width": 1440,
+      "scroll": 1425,
+      "client": 1425
+    }
+  ],
+  "finished_at": "2026-11-08T15:01:46.970Z"
+}

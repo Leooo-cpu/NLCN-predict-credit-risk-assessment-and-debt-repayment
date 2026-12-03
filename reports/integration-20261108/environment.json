@@ -1,0 +1,50 @@
+{
+  "recorded_at": "2026-11-08T15:17:57.274769+00:00",
+  "local_commit": "a3597be82174f052aba91fc2a7020a2dbbd56d42",
+  "local_changes": [
+    "M .gitignore",
+    " M backend/tests/test_credit_cases.py",
+    "?? backend/tests/run_live_evidence.py",
+    "?? frontend/tests/real-stack.browser.js",
+    "?? reports/"
+  ],
+  "python_for_tests": "3.13.7 (tags/v3.13.7:bcee1c3, Aug 14 2025, 14:15:11) [MSC v.1944 64 bit (AMD64)]",
+  "platform_for_tests": "Windows-11-10.0.26300-SP0",
+  "browser_user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36",
+  "versions": {
+    "pytest": "8.3.4",
+    "fastapi": "0.115.6",
+    "sqlalchemy": "2.0.36",
+    "numpy": "2.2.1",
+    "pandas": "2.2.3",
+    "scikit-learn": "1.6.0",
+    "scipy": "1.18.1",
+    "xgboost": "2.1.4",
+    "httpx": "0.28.1"
+  },
+  "boundaries": {
+    "backend_suite_database": "disposable SQLite",
+    "browser_api_database": "PostgreSQL 16.15, verified by separate readonly SQL session",
+    "ml": "HTTP localhost:8001, existing Home Credit XGBoost version",
+    "docker_image_digest": "unavailable: Docker Engine access denied; local commit does not establish running container provenance"
+  },
+  "suites": {
+    "backend": {
+      "tests": "38",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "time": "61.760",
+      "timestamp": "2026-11-08T22:06:03.231461+07:00"
+    },
+    "ml": {
+      "tests": "27",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "time": "15.750",
+      "timestamp": "2026-11-08T22:02:54.160048+07:00"
+    }
+  },
+  "report_sha256": "7fc5a967751d6c69c42506f5a5c3d1e6ae66348690cf80ee8de0fc5f99511a64"
+}

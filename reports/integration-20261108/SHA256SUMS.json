@@ -1,0 +1,19 @@
+{
+  "01-real-prediction.png": "577eeba8a0627b190c4267c475ca41087a2cfe12c80a66e95ac61c150d0773d5",
+  "02-real-history.png": "c270db230f1aa72e182696546a47668eb2308bc87c89668d1f68fdd16f249f05",
+  "03-real-result-stale.png": "d34523cd3e22df0c851e5d69ebe0c9804932a0ebbdf556d9529157d8d3cdd59a",
+  "04-real-history-table.png": "90b0513f4aa240c0decd82e117845b8b54dbeb0f3d1febeded57809d3b015cff",
+  "05-real-customer-list.png": "95dc5bb678541c418abfbeba2d732308977aaab413cd7c3f1b5ef72e6d57d5fc",
+  "06-real-input-form.png": "084c609902653d8c2d460f2af09a40dce52d7dfffea531340b178f270e3d365a",
+  "backend-junit.xml": "e439477c724da60c8192a202395245f5446d9265935eb264035937b4fdd51cac",
+  "backend-pytest.log": "39ddc2cfa93ad405728389c4be93d6be3be2f4988d32fddef74d0be8b1cad604",
+  "browser-real-stack.json": "933b133cdf3e2dc7d474fe23d8b2c5954d9e58e219f1935749494cb3f7f1c127",
+  "double-click.json": "4d9f11145349c48b46c4611be28444efd76926df3cc2620ce1b0e463277620d9",
+  "environment.json": "c52a82e9a990ff6d71732fcb72d56b83c057250c7720aacec7e32b24e057d352",
+  "live-api-evidence.json": "6e93dcfbeb086870831af1bfd08d30e485f649638cb3ff4d5f3af4ca6d2e554e",
+  "live-api-run.log": "537eed3a3e25b72db65c187dcdacc63fb29e93360fb96aafd8162e6b902a607e",
+  "ml-junit.xml": "983388b87f91fb4c551d1bcbbaf1103e119303acae156c2e8937c6ee3bd618d3",
+  "ml-pytest.log": "19780a7c4f1d8f7437dda4f3356bfe72bda70e684acbe88cc6b06866cec7300c",
+  "postgresql-verification.json": "20314305ef720612ee6a02c322e907ca84587c8afb91f3a48b83dd93486708af",
+  "README.md": "77f0611a464e64c7efa6224825314d1bc4866ffc051f6df0d4e4065f92cbf7e1"
+}
