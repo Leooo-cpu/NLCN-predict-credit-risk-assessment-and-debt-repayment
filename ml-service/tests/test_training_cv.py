@@ -148,7 +148,8 @@ def test_refit_and_test_evaluation_are_separate_stages(monkeypatch):
     metrics = train.evaluate_on_test(fitted, test)
     assert len(calls) == before  # evaluate only transforms/predicts; no fit.
     assert metrics["rows"] == 30
-    assert set(metrics) == {"model", "rows", "ap", "roc_auc", "threshold", "precision", "recall", "f1", "confusion_matrix"}
+    assert set(metrics) == {"model", "rows", "ap", "roc_auc", "threshold", "accuracy", "precision", "recall",
+                            "f1", "f2", "specificity", "alert_rate", "confusion_matrix"}
     assert metrics["threshold"] == 0.5
     with pytest.raises(ValueError, match="overlap"):
         train.evaluate_on_test(fitted, train.HeldOutTest(training.x, training.y, training.record_ids))

@@ -39,6 +39,7 @@ class PredictResponse(BaseModel):
     credit_score: float
     credit_score_is_simulated: bool = True
     model_version: str
+    deployment_number: int | None = None
     algorithm: str
     data_source: str
     outcome_definition: str
@@ -47,3 +48,8 @@ class PredictResponse(BaseModel):
     shap_explanation: list[dict] = Field(default_factory=list)
     explanation_note: str = "Chưa triển khai SHAP cho hợp đồng Home Credit; không dùng heuristic mô phỏng."
     disclaimer: str = "Ước lượng sự kiện TARGET=1 của Home Credit; 1-p không phải bảo đảm trả nợ đầy đủ. Điểm chỉ minh họa."
+
+
+class TrainingRequest(BaseModel):
+    requested_by: int
+    requester_name: str = Field(min_length=1, max_length=255)

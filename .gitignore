@@ -45,6 +45,9 @@ ml-service/artifacts/*.pkl
 ml-service/artifacts/*.joblib
 ml-service/artifacts/versions/**/*.joblib
 ml-service/artifacts/plots/
+ml-service/artifacts/versions/home-credit-nlcn-*/
+ml-service/artifacts/versions/home-credit-????????T*Z/
+ml-service/artifacts/versions/**/evaluation_curves.json
 ml-service/data/raw/
 ml-service/data/processed/
 **/home-credit-default-risk/*.csv
@@ -57,6 +60,9 @@ ml-service/data/processed/
 *.db
 *.sqlite
 *.sqlite3
+*.sqlite3-journal
+*.sqlite3-shm
+*.sqlite3-wal
 
 # Docker
 docker-data/

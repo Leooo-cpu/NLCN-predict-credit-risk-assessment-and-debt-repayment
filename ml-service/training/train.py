@@ -21,17 +21,22 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import average_precision_score, roc_auc_score, precision_score, recall_score, f1_score, confusion_matrix
+from sklearn.calibration import CalibratedClassifierCV
+from sklearn.metrics import average_precision_score, roc_auc_score, precision_recall_curve, roc_curve
 from sklearn.model_selection import StratifiedKFold, train_test_split
 from sklearn.pipeline import Pipeline
 
+from app.calibration import FoldWeightedPipeline
 from app.home_credit_features import (
     CATEGORICAL, CONTRACT_VERSION, DATASET, FEATURES, FEATURE_SPEC, ID_COLUMN, NUMERIC,
     SPECIAL_CATEGORIES, TARGET, TARGET_MEANING, build_preprocessor, validate_features,
 )
 
 MODEL_NAMES = ("LogisticRegression", "RandomForest", "XGBoost")
-CLASSIFICATION_THRESHOLD = 0.5  # Fixed before any Test evaluation; no Test tuning.
+CLASSIFICATION_THRESHOLD = 0.5  # Reference threshold.
+THRESHOLD_POLICY = "max_training_calibrated_oof_f2_then_precision_then_higher_threshold"
+CALIBRATION = {"method": "sigmoid", "outer_folds": 5, "inner_folds": 3,
+               "outer_seed": 43, "inner_seed": 42, "ensemble": False}
 SELECTION_POLICY = "max CV mean AP; exact tie: max CV mean ROC-AUC; exact tie: LogisticRegression, RandomForest, XGBoost"
 
 
@@ -151,7 +156,7 @@ def probability_metrics(y_true, probabilities) -> dict:
     }
 
 
-def compare_on_training(training: TrainingData, *, profile: str = "standard", oof_predictions=None) -> dict:
+def compare_on_training(training: TrainingData, *, profile: str = "standard", oof_predictions=None, progress=None) -> dict:
     """Stage 1: five-fold comparison and AP-only winner selection; no Test input."""
     _validate_training(training, min_per_class=5)
     splitter = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
@@ -179,6 +184,8 @@ def compare_on_training(training: TrainingData, *, profile: str = "standard", oo
                 "scale_pos_weight": _positive_weight(y_fit) if name == "XGBoost" else None,
                 **probability_metrics(y_valid, probabilities),
             })
+            if progress:
+                progress("cross_validation", algorithm=name, fold=folds[-1])
         summary = {
             f"{metric}_{stat}": float(operation([fold[metric] for fold in folds]))
             for metric in ("ap", "roc_auc")
@@ -220,19 +227,76 @@ def select_model(results: dict) -> str:
 
 
 def refit_selected_on_training(
-    training: TrainingData, selected_name: str, *, profile: str = "standard",
+    training: TrainingData, selected_name: str, *, profile: str = "standard", calibrated=False,
 ) -> RefitModel:
     """Stage 2: fresh Pipeline fit on all Training after an external CV-only choice.
 
     This stage receives no Test data.
     """
-    _validate_training(training)
+    _validate_training(training, min_per_class=CALIBRATION["inner_folds"] if calibrated else 1)
     pipe = _new_pipeline(selected_name, training.y, profile=profile)
+    if calibrated:
+        if selected_name == "XGBoost":
+            pipe = FoldWeightedPipeline(pipe.steps)
+        inner = StratifiedKFold(CALIBRATION["inner_folds"], shuffle=True, random_state=CALIBRATION["inner_seed"])
+        pipe = CalibratedClassifierCV(pipe, method=CALIBRATION["method"], cv=inner, ensemble=False, n_jobs=1)
     pipe.fit(training.x, training.y)
     return RefitModel(pipe, selected_name, training.record_ids.copy(), profile)
 
 
-def evaluate_on_test(fitted: RefitModel, test: HeldOutTest, *, threshold=CLASSIFICATION_THRESHOLD) -> dict:
+def calibrated_oof(training: TrainingData, selected: str, *, progress=None) -> tuple[np.ndarray, list]:
+    _validate_training(training, min_per_class=5)
+    outer = StratifiedKFold(CALIBRATION["outer_folds"], shuffle=True, random_state=CALIBRATION["outer_seed"])
+    probabilities = np.full(len(training.y), np.nan)
+    audit = []
+    for fold, (fit, valid) in enumerate(outer.split(training.x, training.y), 1):
+        subset = TrainingData(training.x.iloc[fit], training.y.iloc[fit], training.record_ids[fit])
+        estimator = refit_selected_on_training(subset, selected, calibrated=True).pipeline
+        probabilities[valid] = estimator.predict_proba(training.x.iloc[valid])[:, 1]
+        audit.append({
+            "fold": fold, "fit_ids_sha256": _partition_digest(subset.record_ids),
+            "validation_ids_sha256": _partition_digest(training.record_ids[valid]),
+            "fit_rows": len(fit), "validation_rows": len(valid),
+        })
+        if progress:
+            progress("calibration", completed_calibration_folds=fold)
+        print(f"Calibrated OOF fold {fold}/{CALIBRATION['outer_folds']} complete", file=sys.stderr, flush=True)
+    return probabilities, audit
+
+
+def threshold_metrics(y, probabilities, thresholds) -> list[dict]:
+    probabilities = np.asarray(probabilities)
+    if len(probabilities) != len(y) or not (np.isfinite(probabilities) & (probabilities >= 0) & (probabilities <= 1)).all():
+        raise ValueError("Invalid probabilities for threshold evaluation")
+    order = probabilities.argsort()
+    positive_prefix = np.r_[0, np.asarray(y, dtype=int)[order].cumsum()]
+    positives, rows = int(positive_prefix[-1]), len(y)
+    negatives = rows - positives
+
+    def ratio(numerator, denominator):
+        return numerator / denominator if denominator else 0.0
+
+    metrics = []
+    for threshold, index in zip(thresholds, np.searchsorted(probabilities[order], thresholds, side="left")):
+        fn = int(positive_prefix[index])
+        tn = int(index) - fn
+        tp, fp = positives - fn, negatives - tn
+        metrics.append({
+            "threshold": float(threshold), "accuracy": ratio(tp + tn, rows),
+            "precision": ratio(tp, tp + fp), "recall": ratio(tp, positives),
+            "f1": ratio(2 * tp, 2 * tp + fp + fn), "f2": ratio(5 * tp, 5 * tp + fp + 4 * fn),
+            "specificity": ratio(tn, negatives), "alert_rate": ratio(tp + fp, rows),
+            "confusion_matrix": [[tn, fp], [fn, tp]],
+        })
+    return metrics
+
+
+def best_threshold(metrics: list[dict], metric: str) -> dict:
+    return max(metrics, key=lambda row: (row[metric], row["precision"], row["threshold"]))
+
+
+def evaluate_on_test(fitted: RefitModel, test: HeldOutTest, *, threshold=CLASSIFICATION_THRESHOLD,
+                     f1_threshold=None, curves=None) -> dict:
     """Stage 3: called once by train_version AFTER selection lock and refit.
 
     No parameter, feature, preprocessing or threshold selection happens here.
@@ -243,16 +307,23 @@ def evaluate_on_test(fitted: RefitModel, test: HeldOutTest, *, threshold=CLASSIF
     if np.intersect1d(fitted.training_record_ids, test.record_ids).size:
         raise ValueError("Test IDs overlap the refit Training partition")
     probabilities = fitted.pipeline.predict_proba(test.x)[:, 1]
-    labels = (probabilities >= threshold).astype(int)
+    selected = threshold_metrics(test.y, probabilities, [threshold])[0]
+    comparison = {}
+    if f1_threshold is not None:
+        comparison["threshold_comparison"] = dict(zip(
+            ("baseline", "f1", "f2"), threshold_metrics(test.y, probabilities, [0.5, f1_threshold, threshold])
+        ))
+    if curves is not None:
+        precision, recall, _ = precision_recall_curve(test.y, probabilities)
+        fpr, tpr, _ = roc_curve(test.y, probabilities)
+        for key, x, y in (("pr", recall, precision), ("roc", fpr, tpr)):
+            indices = np.unique(np.linspace(0, len(x) - 1, min(501, len(x)), dtype=int))
+            curves[key] = {"x": x[indices].tolist(), "y": y[indices].tolist()}
     return {
         "model": fitted.model_name,
         "rows": len(test.x),
         **probability_metrics(test.y, probabilities),
-        "threshold": threshold,
-        "precision": float(precision_score(test.y, labels, zero_division=0)),
-        "recall": float(recall_score(test.y, labels, zero_division=0)),
-        "f1": float(f1_score(test.y, labels, zero_division=0)),
-        "confusion_matrix": confusion_matrix(test.y, labels, labels=[0, 1]).tolist(),
+        **selected, **comparison,
     }
 
 
@@ -419,7 +490,7 @@ def train_and_export(*args, **kwargs):
     )
 
 
-def train_version(frame, version: str, artifact_root=ROOT / "artifacts", *, partitions=None) -> dict:
+def train_version(frame, version: str, artifact_root=ROOT / "artifacts", *, partitions=None, progress=None) -> dict:
     """Full run: lock CV choice/threshold, refit Training, evaluate Test ONCE.
 
     A new version directory is mandatory; existing versions are never overwritten.
@@ -435,31 +506,35 @@ def train_version(frame, version: str, artifact_root=ROOT / "artifacts", *, part
     destination = Path(artifact_root) / "versions" / version
     destination.mkdir(parents=True, exist_ok=False)
     training, test = partitions if partitions is not None else split_training_test(frame)
-    oof = {}
-    cv = compare_on_training(training, oof_predictions=oof)
+    cv = compare_on_training(training, progress=progress)
     selected = cv["selected_model"]
+    oof, calibration_folds = calibrated_oof(training, selected, progress=progress)
+    grid = threshold_metrics(training.y, oof, np.arange(10, 991) / 1000)
+    f1, f2 = (best_threshold(grid, metric) for metric in ("f1", "f2"))
+    threshold = f2["threshold"]
     risk_review = {
         "status": "disabled_pending_calibration",
-        "reason": "Legacy 0.20/0.45 bands were synthetic; OOF review alone does not validate business risk bands or calibrate balanced-class model probabilities.",
-        "source": "Training out-of-fold predictions only",
-        "legacy_thresholds": [0.2, 0.45],
-        "oof_checks": [{
-            "threshold": cutoff,
-            "predicted_positive_rows": int((oof[selected] >= cutoff).sum()),
-            "precision": float(precision_score(training.y, oof[selected] >= cutoff, zero_division=0)),
-            "recall": float(recall_score(training.y, oof[selected] >= cutoff, zero_division=0)),
-        } for cutoff in (0.2, 0.45)],
+        "reason": "Sigmoid calibration does not establish business risk bands.",
     }
-    lock = {"cv": cv, "selected_model": selected, "classification_threshold": CLASSIFICATION_THRESHOLD,
-            "threshold_policy": "fixed_0.5_before_test", "risk_bands": risk_review}
+    threshold_selection = {"f1": f1, "f2": f2, "baseline": grid[490], "grid_size": len(grid)}
+    lock = {"cv": cv, "selected_model": selected, "classification_threshold": threshold,
+            "threshold_policy": THRESHOLD_POLICY, "risk_bands": risk_review,
+            "threshold_selection": threshold_selection, "calibration": CALIBRATION,
+            "calibration_folds": calibration_folds}
     (destination / "selection_lock.json").write_text(json.dumps(lock, indent=2), encoding="utf-8")
-    print(f"Selection locked: {selected}; threshold=0.5. Refitting Training only.", file=sys.stderr, flush=True)
-    fitted = refit_selected_on_training(training, selected)
+    print(f"Selection locked: {selected}; F1={f1['threshold']}, F2={threshold}. Refitting Training only.", file=sys.stderr, flush=True)
+    if progress:
+        progress("refit", selected_model=selected, thresholds=threshold_selection)
+    fitted = refit_selected_on_training(training, selected, calibrated=True)
     joblib.dump(fitted.pipeline, destination / "credit_pipeline.joblib")
     # Persist state BEFORE the only Test predict/metric call. Never tune from its results.
     (destination / "test_evaluation_started.txt").write_text(datetime.now(timezone.utc).isoformat(), encoding="utf-8")
-    test_metrics = evaluate_on_test(fitted, test)
-    print("Independent Test evaluated once.", file=sys.stderr, flush=True)
+    if progress:
+        progress("test")
+    curves = {"thresholds": grid}
+    test_metrics = evaluate_on_test(fitted, test, threshold=threshold, f1_threshold=f1["threshold"], curves=curves)
+    (destination / "evaluation_curves.json").write_text(json.dumps(curves, separators=(",", ":")), encoding="utf-8")
+    print("Historical holdout evaluated once.", file=sys.stderr, flush=True)
     sample = training.x.iloc[0].astype(object).where(training.x.iloc[0].notna(), None).to_dict()
     sample["amount_unit"] = "HOME_CREDIT_SOURCE"
     (destination / "sample_request.json").write_text(json.dumps(sample, indent=2), encoding="utf-8")
@@ -471,9 +546,12 @@ def train_version(frame, version: str, artifact_root=ROOT / "artifacts", *, part
         "n_rows": len(frame), "training_rows": len(training.y), "test_rows": len(test.y),
         "split": {"test_size": 0.2, "stratify": TARGET, "random_state": 42},
         "cv_results": cv, "selection_policy": SELECTION_POLICY,
-        "classification_threshold": CLASSIFICATION_THRESHOLD, "threshold_policy": "fixed_0.5_before_test",
+        "classification_threshold": threshold, "threshold_policy": THRESHOLD_POLICY,
+        "threshold_selection": threshold_selection, "calibration": CALIBRATION,
         "test_metrics": test_metrics, "test_evaluation_count": 1,
-        "risk_bands": risk_review, "probability_calibrated": False,
+        "test_partition": "historical_nlcn_holdout_seed_42",
+        "test_ids_sha256": _partition_digest(test.record_ids),
+        "risk_bands": risk_review, "probability_calibrated": True,
         "credit_score_formula": "850 - 550 * payment_difficulty_probability (illustrative, not validated)",
         "created_at": datetime.now(timezone.utc).isoformat(),
         "pipeline_sha256": hashlib.sha256((destination / "credit_pipeline.joblib").read_bytes()).hexdigest(),
@@ -508,7 +586,13 @@ def main():
             if args.mode == "train":
                 if not args.version:
                     raise ValueError("--mode train requires a new --version")
-                report = train_version(frame, args.version, args.artifact_root, partitions=(training, held_out))
+                from app.training_jobs import OperationInProgress, operation_lock
+
+                try:
+                    with operation_lock(args.artifact_root.resolve()):
+                        report = train_version(frame, args.version, args.artifact_root, partitions=(training, held_out))
+                except OperationInProgress as exc:
+                    raise ValueError("NLCN training or activation is already running") from exc
             elif args.mode == "cv":
                 report = compare_on_training(training)
                 report["application_csv"] = str(application_path)

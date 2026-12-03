@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
@@ -28,10 +29,10 @@ def active_client(monkeypatch):
     monkeypatch.setattr(scoring, "_PIPELINE", None)
     monkeypatch.setattr(scoring, "_METADATA", {})
     with TestClient(app) as client:
-        yield client, json.loads((root / json.loads(manifest.read_text())["relative_dir"] / "sample_request.json").read_text())
+        yield client, client.get("/model/sample").json()
 
 
-def test_active_model_api_valid_missing_extra_and_null(active_client):
+def test_active_model_api_valid_missing_extra_and_null(active_client, monkeypatch):
     client, sample = active_client
     assert not {"TARGET", "SK_ID_CURR"} & set(sample)
     valid = client.post("/predict", json=sample)
@@ -40,7 +41,12 @@ def test_active_model_api_valid_missing_extra_and_null(active_client):
     assert prediction["data_source"].startswith("Home Credit")
     assert prediction["risk_level"] == "NOT_VALIDATED"
     assert not prediction["risk_bands_validated"]
-    assert prediction["classification_threshold"] == 0.5
+    info = client.get("/model/info").json()
+    assert prediction["classification_threshold"] == info["classification_threshold"]
+    assert prediction["deployment_number"] == info["deployment_number"]
+    assert prediction["predicted_payment_difficulty"] == (
+        prediction["payment_difficulty_probability"] >= info["classification_threshold"]
+    )
     assert prediction["shap_explanation"] == []
     assert "repayment_probability" not in prediction
     assert client.post("/predict", json={**sample, "TARGET": 1}).status_code == 422
@@ -55,6 +61,14 @@ def test_active_model_api_valid_missing_extra_and_null(active_client):
     assert set(explicit_null.json()["imputed_features"]) == {"AMT_ANNUITY", "DAYS_EMPLOYED", "OCCUPATION_TYPE"}
     assert list(client.get("/model/input-schema").json()["features"]) == FEATURES
 
+    pipeline, _ = scoring._ensure_loaded()
+    cutoff = info["classification_threshold"]
+    for p, expected in [(np.nextafter(cutoff, 0), False), (cutoff, True), (np.nextafter(cutoff, 1), True)]:
+        monkeypatch.setattr(pipeline, "predict_proba", lambda frame: np.array([[1 - p, p]]))
+        boundary = client.post("/predict", json=sample)
+        assert boundary.status_code == 200
+        assert boundary.json()["predicted_payment_difficulty"] is expected
+
 
 def test_model_bundle_refuses_incompatible_or_tampered_metadata(tmp_path):
     (tmp_path / "model_metadata.json").write_text(json.dumps({"contract_version": "synthetic"}))
@@ -67,24 +81,24 @@ def test_full_training_orchestration_locks_before_test_and_never_activates(tmp_p
     frame = train.make_smoke_frame(150)
     cv = {"selected_model": "LogisticRegression", "models": {}}
 
-    def compare(training, *, oof_predictions):
-        import numpy as np
-        oof_predictions["LogisticRegression"] = np.full(len(training.y), 0.4)
+    def compare(training, *, progress):
         return cv
 
     monkeypatch.setattr(train, "compare_on_training", compare)
     real_evaluate = train.evaluate_on_test
     calls = []
 
-    def evaluate(fitted, test):
+    def evaluate(fitted, test, **kwargs):
         assert (tmp_path / "versions" / "fixture-v1" / "selection_lock.json").exists()
         calls.append(len(test.y))
-        return real_evaluate(fitted, test)
+        return real_evaluate(fitted, test, **kwargs)
 
     monkeypatch.setattr(train, "evaluate_on_test", evaluate)
     metadata = train.train_version(frame, "fixture-v1", tmp_path)
     assert calls == [30]
     assert metadata["test_evaluation_count"] == 1
+    assert metadata["probability_calibrated"]
+    assert set(metadata["test_metrics"]["threshold_comparison"]) == {"baseline", "f1", "f2"}
     assert not (tmp_path / "active_model.json").exists()
     with pytest.raises(FileExistsError):
         train.train_version(frame, "fixture-v1", tmp_path)

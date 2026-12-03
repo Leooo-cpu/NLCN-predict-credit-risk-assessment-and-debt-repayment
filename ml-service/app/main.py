@@ -1,18 +1,25 @@
 from contextlib import asynccontextmanager
+from hmac import compare_digest
+from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Body, Depends, FastAPI, Header, HTTPException, Query
+from pydantic import ValidationError
 
+from app import training_jobs
 from app.config import get_settings
-from app.schemas import PredictRequest, PredictResponse
-from app.scoring import metadata, predict, input_contract, sample_request
+from app.deployments import deployment_state
+from app.schemas import PredictRequest, PredictResponse, TrainingRequest
+from app.scoring import metadata, predict, input_contract, sample_request, evaluation_curves
 
 settings = get_settings()
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    # Load the existing demo artifact only; preparation never trains on startup.
+    from training.activate import bootstrap_existing
+
     try:
+        bootstrap_existing(Path(get_settings().artifact_dir).resolve())
         metadata()
     except Exception as exc:  # noqa: BLE001
         print(f"Khởi tạo mô hình thất bại: {exc}")
@@ -33,7 +40,8 @@ app = FastAPI(
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "ml-service"}
+    info = metadata()
+    return {"status": "ok", "service": "ml-service", "model_ready": True, "model_version": info["version"]}
 
 
 @app.get("/model/info")
@@ -51,6 +59,54 @@ def model_sample():
     return sample_request()
 
 
+@app.get("/model/curves")
+def model_curves():
+    return evaluation_curves()
+
+
+@app.get("/model/deployments")
+def model_deployments():
+    return deployment_state(training_jobs.artifact_root())
+
+
+def require_training_token(x_ml_training_token: str = Header(default="")):
+    expected = get_settings().ml_training_token
+    if not expected:
+        raise HTTPException(503, "Chưa cấu hình huấn luyện trong ML Service.")
+    if not compare_digest(expected.encode(), x_ml_training_token.encode()):
+        raise HTTPException(403, "Không có quyền điều khiển huấn luyện.")
+
+
+training_guard = [Depends(require_training_token)]
+
+
+@app.get("/training", dependencies=training_guard)
+def training_status(page: int = Query(1, ge=1, le=10000)):
+    return training_jobs.status(page)
+
+
+@app.post("/training", status_code=202, dependencies=training_guard)
+def start_training(payload: TrainingRequest):
+    if not training_jobs.dataset_status()["ready"]:
+        raise HTTPException(409, "Dữ liệu Home Credit chưa sẵn sàng.")
+    try:
+        return training_jobs.start(payload.requested_by, payload.requester_name)
+    except training_jobs.OperationInProgress as exc:
+        raise HTTPException(409, "Đã có tác vụ huấn luyện hoặc kích hoạt đang chạy.") from exc
+
+
+@app.post("/training/activate/{version}", dependencies=training_guard)
+def activate_training(version: str):
+    try:
+        return training_jobs.activate_saved(version)
+    except training_jobs.OperationInProgress as exc:
+        raise HTTPException(409, "Đã có tác vụ huấn luyện hoặc kích hoạt đang chạy.") from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(404, "Không tìm thấy phiên bản hoặc artifact.") from exc
+    except Exception as exc:
+        raise HTTPException(422, "Không thể xác minh artifact của phiên bản.") from exc
+
+
 @app.post("/predict", response_model=PredictResponse)
 def predict_endpoint(payload: PredictRequest):
     try:
@@ -63,3 +119,14 @@ def predict_endpoint(payload: PredictRequest):
 def validate_inputs(payload: PredictRequest):
     from app.home_credit_features import CONTRACT_VERSION
     return {"inputs": payload.model_dump(), "contract_version": CONTRACT_VERSION}
+
+
+@app.post("/validate/batch")
+def validate_batch(rows: list[dict] = Body(min_length=1, max_length=100)):
+    results = []
+    for row in rows:
+        try:
+            results.append({"inputs": PredictRequest.model_validate(row).model_dump()})
+        except ValidationError as exc:
+            results.append({"errors": exc.errors(include_input=False, include_context=False, include_url=False)})
+    return results

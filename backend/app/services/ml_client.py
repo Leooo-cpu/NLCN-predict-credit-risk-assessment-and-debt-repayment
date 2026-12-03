@@ -36,13 +36,18 @@ def decimal_safe(value) -> Decimal:
     return Decimal(str(round(float(value), 6)))
 
 
-def request_home_credit(method: str, path: str, payload: dict | None = None) -> dict:
+def request_home_credit(method: str, path: str, payload: dict | None = None, *, training: bool = False) -> dict:
     """Forward the canonical ML contract unchanged; never build fake legacy inputs."""
     from fastapi import HTTPException
 
+    settings = get_settings()
+    if training and not settings.ml_training_token:
+        raise AppError("Chưa cấu hình huấn luyện trong Backend.", 503, "TRAINING_DISABLED")
+    headers = {"X-ML-Training-Token": settings.ml_training_token} if training else None
     try:
         with httpx.Client(timeout=60.0) as client:
-            response = client.request(method, f"{get_settings().ml_service_url}{path}", json=payload)
+            options = {"headers": headers} if headers else {}
+            response = client.request(method, f"{settings.ml_service_url}{path}", json=payload, **options)
     except httpx.RequestError as exc:
         raise AppError(f"Không kết nối được Home Credit ML Service: {exc}", 503, "ML_UNAVAILABLE") from exc
     if response.status_code >= 400:
