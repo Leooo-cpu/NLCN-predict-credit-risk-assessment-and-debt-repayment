@@ -62,7 +62,9 @@ ml-service/data/processed/
 docker-data/
 
 # Coverage / reports
-reports/
+reports/*
+!reports/integration-20261108/
+!reports/integration-20261108/*.log
 backups/
 backend/.coverage
 ml-service/.coverage

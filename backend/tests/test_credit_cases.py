@@ -160,3 +160,62 @@ def test_saved_customer_prediction_with_real_ml_api(client, monkeypatch):
     history = client.get(f"/api/credit-cases/{case_id}/predictions", headers=auth).json()
     assert len(history) == 1 and history[0]["id"] == response.json()["id"]
     assert history[0]["inputs_snapshot"] == INPUTS
+
+
+@pytest.mark.skipif(not os.environ.get("ML_INTEGRATION_URL"), reason="Needs the running ML API")
+def test_real_ml_connection_refused_does_not_persist_prediction(client, monkeypatch):
+    """Actual refused HTTP connection, with a disposable SQLite database."""
+    from app.services import ml_client
+    monkeypatch.setattr(ml_client, "get_settings", lambda: SimpleNamespace(ml_service_url=os.environ["ML_INTEGRATION_URL"]))
+    auth = headers(client)
+    created = client.post("/api/credit-cases", headers=auth, json={"display_name": "Connection failure fixture", "inputs": INPUTS})
+    assert created.status_code == 201, created.text
+    case_id = created.json()["id"]
+    monkeypatch.setattr(ml_client, "get_settings", lambda: SimpleNamespace(ml_service_url="http://127.0.0.1:1"))
+    result = client.post(f"/api/credit-cases/{case_id}/score", headers=auth, json={"expected_revision": 1})
+    assert result.status_code == 503, result.text
+    assert client.get(f"/api/credit-cases/{case_id}/predictions", headers=auth).json() == []
+    with SessionLocal() as db:
+        assert db.query(CreditPrediction).filter_by(case_id=case_id).count() == 0
+
+
+@pytest.mark.skipif(not os.environ.get("ML_INTEGRATION_URL"), reason="Needs the running ML API")
+def test_edit_during_real_ml_response_rejects_stale_prediction(client, monkeypatch):
+    """Gate a real ML result, update revision from another request, then release.
+
+    This covers a change before the post-ML refresh. It does not claim coverage
+    of the narrower refresh-to-commit window or server-side idempotency.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from app.services import ml_client
+    monkeypatch.setattr(ml_client, "get_settings", lambda: SimpleNamespace(ml_service_url=os.environ["ML_INTEGRATION_URL"]))
+    auth = headers(client)
+    created = client.post("/api/credit-cases", headers=auth, json={"display_name": "Concurrent real ML fixture", "inputs": INPUTS})
+    assert created.status_code == 201, created.text
+    case_id = created.json()["id"]
+    ready, release = Event(), Event()
+    original = credit_cases.request_home_credit
+
+    def gated(method, path, payload):
+        result = original(method, path, payload)
+        if path == "/predict":
+            ready.set()
+            assert release.wait(15), "Timed out waiting for concurrent edit"
+        return result
+
+    monkeypatch.setattr(credit_cases, "request_home_credit", gated)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(client.post, f"/api/credit-cases/{case_id}/score", headers=auth, json={"expected_revision": 1})
+        try:
+            assert ready.wait(15), "Real ML request did not complete"
+            saved = client.put(f"/api/credit-cases/{case_id}/inputs", headers=auth,
+                               json={"expected_revision": 1, "inputs": {**INPUTS, "AMT_CREDIT": 300000}})
+            assert saved.status_code == 200 and saved.json()["input_revision"] == 2
+        finally:
+            release.set()
+        result = pending.result(timeout=15)
+    assert result.status_code == 409, result.text
+    assert client.get(f"/api/credit-cases/{case_id}/predictions", headers=auth).json() == []
+    with SessionLocal() as db:
+        assert db.query(CreditPrediction).filter_by(case_id=case_id).count() == 0
