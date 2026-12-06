@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [ValidateRange(1, 65535)][int]$BackendPort = 18010,
     [ValidateRange(1, 65535)][int]$MLPort = 18011,
@@ -9,17 +9,15 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'scripts/local-runtime.ps1')
+$interpreter = Resolve-LocalPython $Python $PSScriptRoot (Get-Location).ProviderPath
+if (-not $interpreter) {
+    throw 'Chưa có Python trong .venv hoặc ml-service/.venv. Chạy update-project.ps1 hoặc chỉ định -Python.'
+}
 
 $frontendUrl = "http://127.0.0.1:$FrontendPort"
 $backendUrl = "http://127.0.0.1:$BackendPort"
 $mlUrl = "http://127.0.0.1:$MLPort"
-if (-not $Python) {
-    $Python = Join-Path $PSScriptRoot 'ml-service/.venv/Scripts/python.exe'
-    $sharedPython = Join-Path $PSScriptRoot '.venv/Scripts/python.exe'
-    if (Test-Path -LiteralPath $sharedPython -PathType Leaf) { $Python = $sharedPython }
-}
-$Python = [IO.Path]::GetFullPath($Python)
-$artifacts = Join-Path $PSScriptRoot 'ml-service/artifacts'
+$artifacts = if ($env:ARTIFACT_DIR) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($env:ARTIFACT_DIR) } else { Join-Path $PSScriptRoot 'ml-service/artifacts' }
 $vite = Join-Path $PSScriptRoot 'frontend/node_modules/vite/bin/vite.js'
 if (@($BackendPort, $MLPort, $FrontendPort | Select-Object -Unique).Count -ne 3) {
     throw 'Backend, ML and frontend ports must be different.'
@@ -27,6 +25,7 @@ if (@($BackendPort, $MLPort, $FrontendPort | Select-Object -Unique).Count -ne 3)
 
 function Wait-LocalService($service, $record) {
     $deadline = [DateTime]::UtcNow.AddSeconds(45)
+    $detail = 'Tiến trình đã thoát trước khi sẵn sàng.'
     do {
         if (-not (Get-LocalProcess $record)) { break }
         try {
@@ -40,12 +39,12 @@ function Wait-LocalService($service, $record) {
                     return
                 }
             }
-        } catch {
-            # Listener may still be starting.
-        }
+            $detail = 'Phản hồi health không khớp dịch vụ.'
+        } catch { $detail = $_.Exception.Message }
         Start-Sleep -Milliseconds 400
     } while ([DateTime]::UtcNow -lt $deadline)
-    throw "$($service.name) did not become ready at $($service.health). See $runtimeDir."
+    $errorLog = Join-Path $runtimeDir "$($service.name).err.log"
+    throw "$($service.name) chưa sẵn sàng tại $($service.health). $detail Xem log: $errorLog"
 }
 
 $runtimeLock = Lock-LocalRuntime
@@ -84,16 +83,15 @@ try {
         }
     }
     $environment.ML_TRAINING_TOKEN = $trainingToken
-    if (-not (Test-Path -LiteralPath $python -PathType Leaf)) {
-        throw 'Missing the project Python interpreter. Prepare the project Python environment first.'
-    }
     $checkDatabase = @'
 import sqlite3
 from pathlib import Path
 import sys
 
 import fastapi, uvicorn, sqlalchemy, sklearn, joblib, pandas, xgboost, httpx, multipart
+import shap, reportlab, xlsxwriter
 from jose import jwt
+sys.path.insert(0, str(Path.cwd()))
 from app.config import get_settings
 from sqlalchemy.engine import make_url
 
@@ -116,13 +114,14 @@ else:
 '@
     Push-Location (Join-Path $PSScriptRoot 'backend')
     try {
-        $databaseTarget = & $python -c $checkDatabase
-        if ($LASTEXITCODE -ne 0) { throw 'Python dependencies or the configured NLCN database failed validation.' }
+        $databaseTarget = & $interpreter -c $checkDatabase
+        if ($LASTEXITCODE -ne 0) { throw "Kiểm tra dependency hoặc database thất bại với Python '$interpreter'. Xem lỗi Python ở trên và kiểm tra DATABASE_URL trước khi thử lại." }
     } finally {
         Pop-Location
     }
 
-    $node = (Get-Command node.exe -CommandType Application).Source
+    $node = Find-LocalExecutable @('node.exe', 'node')
+    if (-not $node) { throw 'Không tìm thấy Node.js trên PATH.' }
     & $node -e "if (+process.versions.node.split('.')[0] < 20) process.exit(1)"
     if ($LASTEXITCODE -ne 0) { throw 'Use Node.js 20 or later.' }
     if (-not (Test-Path -LiteralPath $vite -PathType Leaf)) { throw 'Missing frontend dependencies. Run npm ci in frontend.' }
@@ -134,9 +133,9 @@ else:
     }
 
     $services = @(
-        @{ name = 'ml-service'; port = $MLPort; health = "$mlUrl/health"; dir = 'ml-service'; exe = $python;
+        @{ name = 'ml-service'; port = $MLPort; health = "$mlUrl/health"; dir = 'ml-service'; exe = $interpreter;
            args = "-m uvicorn app.main:app --host 127.0.0.1 --port $MLPort" }
-        @{ name = 'backend'; port = $BackendPort; health = "$backendUrl/health"; dir = 'backend'; exe = $python;
+        @{ name = 'backend'; port = $BackendPort; health = "$backendUrl/health"; dir = 'backend'; exe = $interpreter;
            args = "-m uvicorn app.main:app --host 127.0.0.1 --port $BackendPort" }
         @{ name = 'frontend'; port = $FrontendPort; health = "$frontendUrl/"; dir = 'frontend'; exe = $node;
            args = ('"{0}" --host 127.0.0.1 --port {1} --strictPort' -f $vite, $FrontendPort) }
@@ -151,6 +150,12 @@ else:
             }
             if ($service.name -eq 'backend' -and $record.database -ne $databaseTarget) {
                 throw 'The Backend database setting changed. Run stop-local.ps1 before restarting.'
+            }
+            if ($service.name -eq 'ml-service' -and $record.artifactDirectory -and $record.artifactDirectory -ne $artifacts) {
+                throw 'The ML artifact directory changed. Run stop-local.ps1 before restarting.'
+            }
+            if ($record.executable -and $record.executable -ne $service.exe) {
+                throw "Đường dẫn chương trình của $($service.name) khác phiên đang chạy. Dừng phiên cũ bằng stop-local.ps1 trước."
             }
             $managed[$service.name] = $record
         } else {
@@ -181,7 +186,9 @@ else:
             $record = [pscustomobject]@{
                 name = $service.name; pid = $process.Id; startedAt = $process.StartTime.ToUniversalTime().Ticks.ToString()
                 port = $service.port; backendPort = $BackendPort; mlPort = $MLPort
-                database = if ($service.name -eq 'backend') { $databaseTarget }
+                executable = $service.exe
+                database = $(if ($service.name -eq 'backend') { $databaseTarget })
+                artifactDirectory = $(if ($service.name -eq 'ml-service') { $artifacts })
             }
             $started += $record
             $record | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $runtimeDir "$($service.name).json") -Encoding UTF8

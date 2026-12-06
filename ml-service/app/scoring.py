@@ -10,7 +10,7 @@ import numpy as np
 
 from app.calibration import base_pipeline
 from app.config import get_settings
-from app.deployments import artifact_directory, read_manifest
+from app.deployments import artifact_directory, deployed_identity, read_manifest
 from app.home_credit_features import (
     CONTRACT_VERSION, DATASET, FEATURES, FEATURE_SPEC, TARGET_MEANING, frame_from_values,
 )
@@ -21,6 +21,10 @@ _METADATA: dict = {}
 _LOAD_LOCK = Lock()
 _CACHE_KEY = None
 ALGORITHMS = {"LogisticRegression", "RandomForest", "XGBoost"}
+
+
+class ModelArtifactUnavailable(Exception):
+    pass
 
 
 def load_bundle(directory: Path):
@@ -87,18 +91,43 @@ def request_to_frame(payload: PredictRequest):
     return frame_from_values(payload.model_dump())
 
 
-def predict(payload: PredictRequest) -> PredictResponse:
+def serving_bundle(version=None):
+    active = _ensure_loaded()
+    if version is None or active[1]["version"] == version:
+        return active
+    root = Path(get_settings().artifact_dir).resolve()
+    identity = deployed_identity(root, version)
+    if identity is None:
+        raise ModelArtifactUnavailable(version)
+    number, algorithm, threshold, checksum = identity
+    try:
+        pipeline, info = load_bundle(artifact_directory(root, version))
+    except (OSError, ValueError, KeyError, ImportError) as exc:
+        raise ModelArtifactUnavailable(version) from exc
+    if (info["version"], info["algorithm"], info["classification_threshold"], info["pipeline_sha256"]) != (
+        version, algorithm, threshold, checksum,
+    ):
+        raise ModelArtifactUnavailable(version)
+    return pipeline, {**info, "deployment_number": number}
+
+
+def predict(payload: PredictRequest, *, include_explanation: bool = True) -> PredictResponse:
     pipeline, info = _ensure_loaded()
-    return predict_bundle(payload, pipeline, info)
+    return predict_bundle(payload, pipeline, info, include_explanation=include_explanation)
 
 
-def predict_bundle(payload: PredictRequest, pipeline, info) -> PredictResponse:
+def predict_bundle(payload: PredictRequest, pipeline, info, *, include_explanation=False) -> PredictResponse:
     frame = request_to_frame(payload)
     probability = float(pipeline.predict_proba(frame)[0, 1])
     if not np.isfinite(probability) or not 0 <= probability <= 1:
         raise ValueError("Model returned an invalid probability")
     cleaned = base_pipeline(pipeline).named_steps["preprocess"].named_steps["clean"].transform(frame)
     missing = cleaned.columns[cleaned.isna().iloc[0]].tolist()
+    explanation = None
+    if include_explanation:
+        from app.explanations import explain
+        directory = artifact_directory(Path(get_settings().artifact_dir), info["version"])
+        explanation = explain(frame, pipeline, probability, directory, info.get("shap_background_sha256"))
     return PredictResponse(
         payment_difficulty_probability=probability,
         other_outcome_probability=1 - probability,
@@ -110,7 +139,7 @@ def predict_bundle(payload: PredictRequest, pipeline, info) -> PredictResponse:
         deployment_number=info.get("deployment_number"),
         probability_calibrated=info.get("probability_calibrated", False),
         data_source=info["training_dataset"], outcome_definition=TARGET_MEANING["1"],
-        imputed_features=missing,
+        imputed_features=missing, explanation=explanation,
     )
 
 

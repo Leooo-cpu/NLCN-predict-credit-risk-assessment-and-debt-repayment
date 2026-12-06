@@ -4,7 +4,7 @@ import { api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { Loading } from "../components/Loading";
 import { CreditCaseForm } from "../components/CreditCaseForm";
-import { CasePredictionCard } from "../components/CasePredictionCard";
+import { CaseResultTabs } from "../components/CaseResultTabs";
 import {
   DataTable,
   EmptyState,
@@ -14,7 +14,7 @@ import {
 import { useReadRequest } from "../hooks/useReadRequest";
 import type { CreditCase, CasePrediction } from "../creditTypes";
 import { formatNumber, pct } from "../utils/format";
-import { creditLabel, creditValueLabel, homeCreditAmountNote, modelVersionLabel, paymentDifficultyLabel } from "../utils/creditLabels";
+import { creditLabel, creditValueLabel, dataOriginLabels, homeCreditAmountNote, modelVersionLabel, paymentDifficultyLabel } from "../utils/creditLabels";
 export function CreditCaseDetailPage({
   mode = "loans",
 }: {
@@ -115,7 +115,9 @@ export function CreditCaseDetailPage({
       )}
       {mode !== "customers" &&
         (selected ? (
-          <CasePredictionCard
+          <CaseResultTabs
+            key={`${selected.id}-${focusRequest}`}
+            simulate={canWrite}
             prediction={selected}
             revision={record.input_revision}
             focusResult={focusResult}
@@ -211,6 +213,9 @@ function CreditCaseSummary({ record }: { record: CreditCase }) {
           ? "Định danh ẩn danh; dữ liệu Home Credit không công bố họ tên thật."
           : "Hồ sơ do người dùng cung cấp; cần xác nhận đúng đơn vị trước khi dự đoán."}
       </p>
+      {record.source_application_id == null && <p className="text-sm text-muted">
+        Nguồn dữ liệu khai báo · {dataOriginLabels[record.data_origin ?? "unverified"]}
+      </p>}
       <dl className="detail-grid">
         {[
           "AMT_CREDIT", "AMT_ANNUITY", "NAME_CONTRACT_TYPE",

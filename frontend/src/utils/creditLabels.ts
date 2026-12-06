@@ -1,7 +1,25 @@
+import type { DataOrigin, DriftStatus } from "../creditTypes";
+import { approximateYears, dayCountFromApi, isDayField, unknownEmploymentDays } from "./creditDays";
+
 // Presentation labels only. Keep the original feature keys in API requests.
 export const homeCreditAmountNote =
   "Số tiền theo dữ liệu gốc Home Credit. Nguồn dữ liệu chưa công bố loại tiền tệ.";
-export const unknownEmploymentDays = 365243;
+
+export const dataOriginLabels: Record<DataOrigin, string> = {
+  unverified: "Chưa xác nhận nguồn",
+  real: "Hồ sơ thực tế phát sinh mới",
+  dataset: "Hồ sơ từ bộ dữ liệu",
+  sample: "Hồ sơ mẫu hoặc dùng để thử nghiệm",
+};
+
+export const driftStatusLabels: Record<DriftStatus, string> = {
+  no_reference: "Chưa đủ dữ liệu đánh giá",
+  insufficient_sample: "Chưa đủ dữ liệu đánh giá",
+  stable: "Ổn định",
+  watch: "Cần theo dõi",
+  alert: "Thay đổi đáng kể",
+  error: "Không thể thực hiện kiểm tra",
+};
 
 const loanTypes: Record<string, string> = {
   "Cash loans": "Vay tiền mặt",
@@ -39,9 +57,9 @@ export function creditValueLabel(field: string, value: string | number | null) {
   }
   if (field === "NAME_CONTRACT_TYPE") return loanTypes[value] ?? String(value);
   if (field === "OCCUPATION_TYPE") return occupations[value] ?? String(value);
-  if (field === "DAYS_BIRTH" || field === "DAYS_EMPLOYED") {
-    const days = Number(value);
-    return days === 0 ? "Cùng ngày nộp hồ sơ" : `${Math.abs(days).toLocaleString("vi-VN")} ngày trước khi nộp hồ sơ`;
+  if (isDayField(field)) {
+    const days = dayCountFromApi(field, value);
+    return days == null ? "Giá trị đã lưu không hợp lệ" : `${days.toLocaleString("vi-VN")} ngày (khoảng ${approximateYears(days)} năm)`;
   }
   return typeof value === "number" ? value.toLocaleString("vi-VN") : value;
 }
@@ -67,8 +85,8 @@ export const roleLabels: Record<string, string> = {
 const labels: Record<string, string> = {
   AMT_CREDIT: "Số tiền vay",
   AMT_ANNUITY: "Số tiền trả theo kỳ",
-  DAYS_BIRTH: "Ngày sinh so với ngày nộp hồ sơ",
-  DAYS_EMPLOYED: "Ngày bắt đầu làm việc so với ngày nộp hồ sơ",
+  DAYS_BIRTH: "Số ngày tuổi",
+  DAYS_EMPLOYED: "Thời gian đã làm việc (ngày)",
   NAME_CONTRACT_TYPE: "Loại khoản vay",
   OCCUPATION_TYPE: "Nghề nghiệp",
 };
@@ -80,8 +98,8 @@ export function creditLabel(key: string, fallback = "Thông tin bổ sung"): str
 export const creditHints: Record<string, string> = {
   AMT_CREDIT: "Nhập giá trị theo cùng đơn vị với dữ liệu gốc Home Credit.",
   AMT_ANNUITY: "Nhập khoản trả theo kỳ trong hồ sơ gốc.",
-  DAYS_BIRTH: "Nhập số ngày trước khi nộp hồ sơ dưới dạng số âm. Ví dụ: -9461.",
-  DAYS_EMPLOYED: "Nhập số ngày trước khi nộp hồ sơ dưới dạng số âm. Nhập 0 nếu bắt đầu làm việc vào ngày nộp hồ sơ.",
+  DAYS_BIRTH: "Tính đến ngày nộp hồ sơ.",
+  DAYS_EMPLOYED: "Tính đến ngày nộp hồ sơ. Nhập 0 nếu mới bắt đầu, hoặc để trống nếu chưa rõ.",
 };
 
 export function paymentDifficultyLabel(predicted: boolean) {

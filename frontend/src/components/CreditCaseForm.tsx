@@ -1,9 +1,11 @@
 import { Loading } from "./Loading";
+import { CreditDataOriginField } from "./CreditDataOriginField";
 import { ErrorState, FormField } from "./UI";
 import { useCreditCaseForm } from "../hooks/useCreditCaseForm";
 import type { HomeCreditContract } from "../types";
 import type { CreditCase, CasePrediction } from "../creditTypes";
-import { creditHints, creditLabel, creditValueLabel, homeCreditAmountNote, unknownEmploymentDays } from "../utils/creditLabels";
+import { creditHints, creditLabel, creditValueLabel, homeCreditAmountNote } from "../utils/creditLabels";
+import { approximateYears, isDayField } from "../utils/creditDays";
 export function CreditCaseForm({
   record,
   onSaved,
@@ -61,8 +63,7 @@ export function CreditCaseForm({
             : "Tạo hồ sơ khách hàng và dự đoán"}
         </h2>
         <p className="mt-2 field-hint">
-          Nhập thông tin thực tế theo định nghĩa Home Credit. Với trường cho
-          phép thiếu dữ liệu, có thể chọn “Không rõ”.
+          Nhập thông tin tại thời điểm nộp hồ sơ.
         </p>
       </div>
       <fieldset disabled={busy} className="min-w-0 space-y-6">
@@ -90,6 +91,7 @@ export function CreditCaseForm({
             />
           </FormField>
         )}
+        {!record && <CreditDataOriginField value={state.dataOrigin} onChange={state.setDataOrigin} />}
         <CreditFields contract={contract} state={state} />
         <div className="info-note">
           <label className="flex items-start gap-3">
@@ -158,9 +160,9 @@ function CreditFields({
     <div className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2">
       {Object.entries(contract.features).map(([key, spec]) => {
         const hint = creditHints[key];
-        const sourceEmploymentUnknown =
-          key === "DAYS_EMPLOYED" && Number(values[key]) === unknownEmploymentDays;
-        const isUnknown = !!unknown[key] || sourceEmploymentUnknown;
+        const dayField = isDayField(key);
+        const isUnknown = !dayField && !!unknown[key];
+        const dayText = values[key] ?? "";
         const describedBy =
           [hint && key + "-hint", fieldErrors[key] && key + "-error"]
             .filter(Boolean)
@@ -168,9 +170,9 @@ function CreditFields({
         const common = {
           id: key,
           className: "input",
-          required: !isUnknown,
+          required: !isUnknown && key !== "DAYS_EMPLOYED",
           disabled: busy || isUnknown,
-          value: sourceEmploymentUnknown ? "" : values[key] || "",
+          value: values[key] || "",
           "aria-invalid": !!fieldErrors[key],
           "aria-describedby": describedBy,
           onChange: (
@@ -208,17 +210,19 @@ function CreditFields({
                 {...common}
                 type={spec.kind === "string" ? "text" : "number"}
                 step={spec.kind === "integer" ? "1" : "any"}
+                min={key === "DAYS_BIRTH" ? 1 : key === "DAYS_EMPLOYED" ? 0 : undefined}
+                placeholder={key === "DAYS_BIRTH" ? "Ví dụ: 9461" : key === "DAYS_EMPLOYED" ? "Ví dụ: 1250" : undefined}
+                inputMode={dayField ? "numeric" : undefined}
               />
             )}
-            {spec.nullable && (
+            {dayField && /^\d+$/.test(dayText) && Number.isSafeInteger(Number(dayText)) &&
+              <p className="text-sm text-muted" aria-live="polite">Khoảng {approximateYears(Number(dayText))} năm</p>}
+            {spec.nullable && !dayField && (
               <label className="flex min-h-11 items-center gap-2 text-sm text-muted">
                 <input
                   type="checkbox"
                   checked={isUnknown}
                   onChange={(event) => {
-                    if (sourceEmploymentUnknown) {
-                      setValues((previous) => ({ ...previous, [key]: "" }));
-                    }
                     setUnknown((previous) => ({
                       ...previous,
                       [key]: event.target.checked,

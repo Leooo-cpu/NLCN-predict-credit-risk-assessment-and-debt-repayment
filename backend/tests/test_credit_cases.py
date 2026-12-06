@@ -91,6 +91,29 @@ def test_read_only_missing_record_validation_and_ml_failure(client, ml_stub, mon
     assert client.get(f"/api/credit-cases/{case['id']}/predictions", headers=auth).json() == []
 
 
+def test_simulation_preserves_the_snapshot_and_rejects_other_changes(client, ml_stub, monkeypatch):
+    auth = headers(client)
+    record = client.post("/api/credit-cases", headers=auth, json={"display_name": "Hồ sơ", "inputs": INPUTS}).json()
+    case_id = record["id"]
+    saved = client.post(f"/api/credit-cases/{case_id}/score", headers=auth, json={"expected_revision": 1}).json()
+    endpoint = f"/api/credit-cases/{case_id}/predictions/{saved['id']}/simulation"
+    scenario = {"AMT_CREDIT": 100, "AMT_ANNUITY": None, "NAME_CONTRACT_TYPE": "Cash loans"}
+
+    def comparison(method, path, payload, *, training):
+        assert (method, path, training) == ("POST", "/predict/comparison", True)
+        assert payload == {"model_version": saved["model_version"], "baseline": INPUTS, "scenario": {**INPUTS, **scenario}}
+        return {"baseline_probability": 0.3, "scenario_probability": 0.2}
+
+    monkeypatch.setattr(credit_cases, "request_home_credit", comparison)
+    assert client.post(endpoint, headers=auth, json=scenario).status_code == 200
+    assert client.post(endpoint, headers=auth, json={**scenario, "DAYS_BIRTH": -12345}).status_code == 422
+    assert client.post(endpoint, headers=auth, json={**scenario, "AMT_CREDIT": 0}).status_code == 422
+    assert client.post(endpoint.replace(f"/{case_id}/", "/999999/", 1), headers=auth, json=scenario).status_code == 404
+    assert client.post(endpoint, json=scenario).status_code == 401
+    assert client.get(f"/api/credit-cases/{case_id}", headers=auth).json()["inputs_json"] == INPUTS
+    assert client.get(f"/api/credit-cases/{case_id}/predictions", headers=auth).json() == [saved]
+
+
 def source_csv(tmp_path):
     data = [{**{key: value for key, value in INPUTS.items() if key != "amount_unit"}, "SK_ID_CURR": 100001 + index, "TARGET": index % 2} for index in range(3)]
     path = tmp_path / "application_train.csv"
@@ -163,3 +186,6 @@ def test_saved_customer_prediction_with_real_ml_api(client, monkeypatch):
     history = client.get(f"/api/credit-cases/{case_id}/predictions", headers=auth).json()
     assert len(history) == 1 and history[0]["id"] == response.json()["id"]
     assert history[0]["inputs_snapshot"] == INPUTS
+    explanation = history[0]["response_json"]["explanation"]
+    assert explanation == result["response_json"]["explanation"]
+    assert explanation["status"] == "available"

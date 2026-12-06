@@ -10,8 +10,9 @@ import { api, errorMessage, validationMessage } from "../api/client";
 import { useToast } from "../components/Toast";
 import { useMounted, useReadRequest } from "./useReadRequest";
 import type { HomeCreditContract } from "../types";
-import type { CreditCase, CreditInputs, CasePrediction } from "../creditTypes";
+import type { CreditCase, CreditInputs, CasePrediction, DataOrigin } from "../creditTypes";
 import { creditLabel } from "../utils/creditLabels";
+import { dayCountFromApi, dayCountToApi, isDayField } from "../utils/creditDays";
 
 export function useCreditCaseForm({
   record,
@@ -46,6 +47,7 @@ export function useCreditCaseForm({
   const [unknown, setUnknown] = useState<Record<string, boolean>>({});
   const [confirmed, setConfirmed] = useState(false);
   const [name, setName] = useState("");
+  const [dataOrigin, setDataOrigin] = useState<DataOrigin>("unverified");
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const form = useRef<HTMLFormElement>(null);
@@ -63,7 +65,7 @@ export function useCreditCaseForm({
       Object.fromEntries(
         entries.map(([key, value]) => [
           key,
-          value == null ? "" : String(value),
+          String(isDayField(key) ? dayCountFromApi(key, value) ?? "" : value ?? ""),
         ]),
       ),
     );
@@ -89,7 +91,9 @@ export function useCreditCaseForm({
     if (control.id)
       setFieldErrors((previous) => ({
         ...previous,
-        [control.id]: control.validationMessage,
+        [control.id]: isDayField(control.id)
+          ? (control.id === "DAYS_BIRTH" ? "Nhập số ngày tuổi là số nguyên lớn hơn 0." : "Nhập số ngày làm việc là số nguyên từ 0 trở lên.")
+          : control.validity.valueMissing ? "Cần nhập thông tin." : "Kiểm tra lại giá trị đã nhập.",
       }));
   }
   async function submit(event: FormEvent, score: boolean) {
@@ -97,6 +101,16 @@ export function useCreditCaseForm({
     if (!contract || !confirmed || lock.current) return;
     const inputs: CreditInputs = { amount_unit: contract.amount_unit };
     for (const [key, spec] of Object.entries(contract.features)) {
+      if (isDayField(key)) {
+        try {
+          inputs[key] = dayCountToApi(key, values[key] ?? "");
+        } catch (err) {
+          setFieldErrors((previous) => ({ ...previous, [key]: (err as Error).message }));
+          document.getElementById(key)?.focus();
+          return;
+        }
+        continue;
+      }
       if (unknown[key] && spec.nullable) inputs[key] = null;
       else {
         if (!values[key]?.trim()) {
@@ -125,6 +139,7 @@ export function useCreditCaseForm({
             await api.post<CreditCase>("/api/credit-cases", {
               inputs,
               display_name: name,
+              data_origin: dataOrigin,
             })
           ).data;
       if (mounted.current) onSaved(saved);
@@ -184,6 +199,8 @@ export function useCreditCaseForm({
     unknown,
     confirmed,
     name,
+    dataOrigin,
+    setDataOrigin,
     busy,
     form,
     errorSummary,

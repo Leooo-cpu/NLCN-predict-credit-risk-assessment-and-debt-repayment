@@ -7,9 +7,13 @@ from pydantic import ValidationError
 
 from app import training_jobs
 from app.config import get_settings
-from app.deployments import deployment_state
-from app.schemas import PredictRequest, PredictResponse, TrainingRequest
-from app.scoring import metadata, predict, input_contract, sample_request, evaluation_curves
+from app.deployments import artifact_directory, deployment_state
+from app.drift_reference import read_drift_reference
+from app.schemas import BatchPredictRequest, PredictRequest, PredictResponse, SimulationRequest, TrainingRequest
+from app.scoring import (
+    ModelArtifactUnavailable, evaluation_curves, input_contract, metadata, predict,
+    predict_bundle, sample_request, serving_bundle,
+)
 
 settings = get_settings()
 
@@ -80,6 +84,15 @@ def require_training_token(x_ml_training_token: str = Header(default="")):
 training_guard = [Depends(require_training_token)]
 
 
+@app.get("/model/drift-reference", dependencies=training_guard)
+def model_drift_reference():
+    info = metadata()
+    directory = artifact_directory(Path(get_settings().artifact_dir), info["version"])
+    return {"model_version": info["version"], "algorithm": info["algorithm"],
+            "deployment_number": info.get("deployment_number"),
+            "reference": read_drift_reference(directory, info)}
+
+
 @app.get("/training", dependencies=training_guard)
 def training_status(page: int = Query(1, ge=1, le=10000)):
     return training_jobs.status(page)
@@ -108,9 +121,9 @@ def activate_training(version: str):
 
 
 @app.post("/predict", response_model=PredictResponse)
-def predict_endpoint(payload: PredictRequest):
+def predict_endpoint(payload: PredictRequest, include_explanation: bool = True):
     try:
-        return predict(payload)
+        return predict(payload, include_explanation=include_explanation)
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=f"Lỗi dự đoán: {exc}") from exc
 
@@ -119,6 +132,49 @@ def predict_endpoint(payload: PredictRequest):
 def validate_inputs(payload: PredictRequest):
     from app.home_credit_features import CONTRACT_VERSION
     return {"inputs": payload.model_dump(), "contract_version": CONTRACT_VERSION}
+
+
+@app.post("/predict/comparison", dependencies=training_guard)
+def compare_predictions(payload: SimulationRequest):
+    try:
+        pipeline, info = serving_bundle(payload.model_version)
+        fallback = False
+    except ModelArtifactUnavailable:
+        pipeline, info = serving_bundle()
+        fallback = True
+    baseline = predict_bundle(payload.baseline, pipeline, info)
+    scenario = predict_bundle(payload.scenario, pipeline, info)
+    return {
+        "model_version": info["version"],
+        "deployment_number": info.get("deployment_number"),
+        "algorithm": info["algorithm"],
+        "classification_threshold": info["classification_threshold"],
+        "baseline_probability": baseline.payment_difficulty_probability,
+        "scenario_probability": scenario.payment_difficulty_probability,
+        "difference": scenario.payment_difficulty_probability - baseline.payment_difficulty_probability,
+        "fallback_used": fallback,
+    }
+
+
+@app.post("/predict/batch", dependencies=training_guard)
+def predict_batch(payload: BatchPredictRequest):
+    try:
+        pipeline, info = serving_bundle(payload.model_version)
+    except ModelArtifactUnavailable as exc:
+        raise HTTPException(409, "Artifact đã khóa cho tác vụ không còn khả dụng.") from exc
+    if info["pipeline_sha256"] != payload.model_checksum or info["classification_threshold"] != payload.threshold:
+        raise HTTPException(409, "Artifact hoặc ngưỡng của tác vụ đã thay đổi.")
+    rows = []
+    for row in payload.rows:
+        try:
+            inputs = PredictRequest.model_validate(row)
+            result = predict_bundle(inputs, pipeline, info, include_explanation=True)
+            rows.append({"result": result.model_dump()})
+        except ValidationError:
+            rows.append({"error": "Đầu vào không phù hợp với hợp đồng Home Credit."})
+        except Exception:
+            rows.append({"error": "ML Service không thể chấm hồ sơ này."})
+    return {"rows": rows}
 
 
 @app.post("/validate/batch")

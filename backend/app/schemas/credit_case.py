@@ -1,7 +1,10 @@
 from datetime import datetime, timezone
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+DataOrigin = Literal["unverified", "real", "dataset", "sample"]
 
 
 class CreditPredictionPublic(BaseModel):
@@ -35,6 +38,7 @@ class CreditCasePublic(BaseModel):
     external_code: str | None = None
     display_name: str
     source: str
+    data_origin: DataOrigin | None = None
     inputs_json: dict
     input_revision: int
     reference_target: int | None
@@ -47,6 +51,7 @@ class CreditCaseCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     display_name: str = Field(min_length=1, max_length=255)
     inputs: dict
+    data_origin: DataOrigin = "unverified"
 
 
 class CreditCaseUpdate(BaseModel):
@@ -58,3 +63,10 @@ class CreditCaseUpdate(BaseModel):
 class CreditCaseScore(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: int = Field(ge=1)
+
+
+class CreditCaseSimulation(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+    AMT_CREDIT: float = Field(gt=0)
+    AMT_ANNUITY: float | None = Field(gt=0)
+    NAME_CONTRACT_TYPE: Literal["Cash loans", "Revolving loans", "XNA", "XAP", "Unknown"]

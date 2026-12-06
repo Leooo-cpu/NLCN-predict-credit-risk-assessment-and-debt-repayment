@@ -48,6 +48,12 @@ def test_active_model_api_valid_missing_extra_and_null(active_client, monkeypatc
         prediction["payment_difficulty_probability"] >= info["classification_threshold"]
     )
     assert prediction["shap_explanation"] == []
+    explanation = prediction["explanation"]
+    assert explanation["status"] == "available"
+    assert explanation["baseline_probability"] + sum(row["value"] for row in explanation["contributions"]) == pytest.approx(
+        prediction["payment_difficulty_probability"]
+    )
+    assert client.post("/predict?include_explanation=false", json=sample).json()["explanation"] is None
     assert "repayment_probability" not in prediction
     assert client.post("/predict", json={**sample, "TARGET": 1}).status_code == 422
     assert client.post("/predict", json={**sample, "SK_ID_CURR": 1}).status_code == 422
@@ -65,7 +71,7 @@ def test_active_model_api_valid_missing_extra_and_null(active_client, monkeypatc
     cutoff = info["classification_threshold"]
     for p, expected in [(np.nextafter(cutoff, 0), False), (cutoff, True), (np.nextafter(cutoff, 1), True)]:
         monkeypatch.setattr(pipeline, "predict_proba", lambda frame: np.array([[1 - p, p]]))
-        boundary = client.post("/predict", json=sample)
+        boundary = client.post("/predict?include_explanation=false", json=sample)
         assert boundary.status_code == 200
         assert boundary.json()["predicted_payment_difficulty"] is expected
 
@@ -74,6 +80,46 @@ def test_model_bundle_refuses_incompatible_or_tampered_metadata(tmp_path):
     (tmp_path / "model_metadata.json").write_text(json.dumps({"contract_version": "synthetic"}))
     with pytest.raises(ValueError, match="contract"):
         scoring.load_bundle(tmp_path)
+
+
+def test_comparison_uses_one_artifact_or_rescores_both(active_client, monkeypatch):
+    from app import main
+
+    client, sample = active_client
+    monkeypatch.setattr(main, "get_settings", lambda: type("Settings", (), {"ml_training_token": "test-token"})())
+    headers = {"X-ML-Training-Token": "test-token"}
+    scenario = {**sample, "AMT_CREDIT": sample["AMT_CREDIT"] * 1.2}
+    initial = client.post("/predict?include_explanation=false", json=sample).json()
+    modified = client.post("/predict?include_explanation=false", json=scenario).json()
+    body = {"model_version": initial["model_version"], "baseline": sample, "scenario": scenario}
+    assert client.post("/predict/comparison", json=body).status_code == 403
+    for version, fallback in [(initial["model_version"], False), ("unavailable-test-model", True)]:
+        response = client.post("/predict/comparison", json={**body, "model_version": version}, headers=headers)
+        assert response.status_code == 200, response.text
+        result = response.json()
+        assert result["model_version"] == initial["model_version"]
+        assert result["fallback_used"] is fallback
+        assert result["baseline_probability"] == initial["payment_difficulty_probability"]
+        assert result["scenario_probability"] == modified["payment_difficulty_probability"]
+        assert result["difference"] == pytest.approx(result["scenario_probability"] - result["baseline_probability"])
+
+
+def test_batch_isolates_invalid_items_and_locks_artifact(active_client, monkeypatch):
+    from app import main
+
+    client, sample = active_client
+    monkeypatch.setattr(main, "get_settings", lambda: type("Settings", (), {"ml_training_token": "test-token"})())
+    headers = {"X-ML-Training-Token": "test-token"}
+    info = client.get("/model/info").json()
+    body = {"model_version": info["version"], "model_checksum": info["pipeline_sha256"],
+            "threshold": info["classification_threshold"], "rows": [sample, {"invalid": True}, sample]}
+    response = client.post("/predict/batch", headers=headers, json=body)
+    assert response.status_code == 200, response.text
+    first, invalid, last = response.json()["rows"]
+    assert first == last and first["result"]["explanation"]["status"] == "available"
+    assert invalid["error"]
+    assert client.post("/predict/batch", headers=headers, json={**body, "model_checksum": "a" * 64}).status_code == 409
+    assert client.post("/predict/batch", headers=headers, json={**body, "model_version": "missing"}).status_code == 409
 
 
 def test_full_training_orchestration_locks_before_test_and_never_activates(tmp_path, monkeypatch):
@@ -89,7 +135,12 @@ def test_full_training_orchestration_locks_before_test_and_never_activates(tmp_p
     calls = []
 
     def evaluate(fitted, test, **kwargs):
-        assert (tmp_path / "versions" / "fixture-v1" / "selection_lock.json").exists()
+        artifact = tmp_path / "versions" / "fixture-v1"
+        assert (artifact / "selection_lock.json").exists()
+        reference = json.loads((artifact / "drift_reference.json").read_text(encoding="utf-8"))
+        training, _ = train.split_training_test(frame)
+        assert reference["training_size"] == len(fitted.training_record_ids) == 120
+        assert reference["features"]["AMT_CREDIT"]["maximum"] == training.x.AMT_CREDIT.max()
         calls.append(len(test.y))
         return real_evaluate(fitted, test, **kwargs)
 

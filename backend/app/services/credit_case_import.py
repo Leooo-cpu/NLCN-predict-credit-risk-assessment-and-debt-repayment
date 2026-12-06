@@ -27,6 +27,7 @@ COLUMNS = {
     "OCCUPATION_TYPE": "Nghề nghiệp",
 }
 REQUIRED = ("display_name", "AMT_CREDIT", "DAYS_BIRTH", "NAME_CONTRACT_TYPE")
+DAY_HEADERS = {"DAYS_BIRTH": "Số ngày tuổi", "DAYS_EMPLOYED": "Thời gian đã làm việc (ngày)"}
 LOAN_TYPES = {"Vay tiền mặt": "Cash loans", "Vay theo hạn mức quay vòng": "Revolving loans"}
 OCCUPATIONS = {
     "Kế toán": "Accountants", "Nhân viên vệ sinh": "Cleaning staff", "Nhân viên bếp": "Cooking staff",
@@ -68,7 +69,7 @@ def category(raw, choices):
     raise ValueError("Chọn một giá trị trong danh sách của tệp mẫu.")
 
 
-def convert(key, raw):
+def convert(key, raw, day_format="years"):
     if key == "display_name":
         if len(raw) > 255:
             raise ValueError("Tên hồ sơ tối đa 255 ký tự.")
@@ -82,6 +83,18 @@ def convert(key, raw):
     if key == "OCCUPATION_TYPE":
         return category(raw, OCCUPATIONS)
     if key in ("DAYS_BIRTH", "DAYS_EMPLOYED"):
+        if day_format != "years":
+            pattern = r"-?[0-9]+" if day_format == "home_credit" else r"[0-9]+"
+            if not re.fullmatch(pattern, raw):
+                raise ValueError("Nhập số nguyên theo đơn vị và dấu của tiêu đề cột.")
+            days = int(raw)
+            if day_format == "home_credit":
+                if key == "DAYS_EMPLOYED" and days == 365243:
+                    return days
+                days = -days
+            if not (int(key == "DAYS_BIRTH") <= days <= 2147483647):
+                raise ValueError("Kiểm tra phạm vi và dấu của số ngày theo tiêu đề cột.")
+            return -days
         # The input is years at the application date, so calendar dates are unavailable.
         duration = numeric(raw, allow_zero=key == "DAYS_EMPLOYED") * 365
         if duration > 2147483647:
@@ -110,7 +123,9 @@ def parse_file(filename, content):
     reader = iter(xlsx_rows(content) if suffix == ".xlsx" else csv_rows(content))
     header_row, header = next(reader, (1, []))
     by_label = {normalize(label): key for key, label in COLUMNS.items()}
-    keys, errors = [], []
+    by_label.update({normalize(label): key for key, label in DAY_HEADERS.items()})
+    by_label.update({normalize(key): key for key in COLUMNS if key.isupper()})
+    keys, errors, day_formats = [], [], {}
     for value in header:
         label = value.strip() if isinstance(value, str) else ""
         key = by_label.get(normalize(label)) if label else None
@@ -118,7 +133,14 @@ def parse_file(filename, content):
             errors.append(issue(header_row, key, "Cột bị lặp lại."))
         elif value and key is None:
             errors.append(issue(header_row, label[:100] or "Tiêu đề", "Cột không có trong tệp mẫu."))
+        if key in DAY_HEADERS:
+            day_formats[key] = (
+                "home_credit" if normalize(label) == normalize(key)
+                else "days" if normalize(label) == normalize(DAY_HEADERS[key]) else "years"
+            )
         keys.append(key)
+    if "home_credit" in day_formats.values() and len(set(day_formats.values())) > 1:
+        errors.append(issue(header_row, "Tiêu đề", "Dùng cùng định dạng nguồn cho cả hai cột thời gian."))
     errors.extend(issue(header_row, key, "Thiếu cột bắt buộc.") for key in REQUIRED if key not in keys)
     if errors:
         return [], errors, 0
@@ -149,11 +171,14 @@ def parse_file(filename, content):
                 if any(ord(character) < 32 for character in raw):
                     raise ValueError("Không nhập ký tự điều khiển hoặc xuống dòng trong ô.")
                 if raw:
-                    converted = convert(key, raw)
+                    converted = convert(key, raw, day_formats.get(key, "years"))
                 elif key in REQUIRED:
                     raise ValueError("Cần nhập thông tin.")
             except (ValueError, DecimalException, OverflowError) as exc:
-                row_errors.append(issue(row_number, key, str(exc) if isinstance(exc, ValueError) else "Giá trị số ngoài phạm vi."))
+                error = issue(row_number, key, str(exc) if isinstance(exc, ValueError) else "Giá trị số ngoài phạm vi.")
+                if key in day_formats and day_formats[key] != "years":
+                    error["column"] = DAY_HEADERS[key]
+                row_errors.append(error)
             if key in ("display_name", "external_code"):
                 row[key] = converted
             else:

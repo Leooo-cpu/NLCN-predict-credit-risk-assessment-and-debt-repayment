@@ -1,5 +1,36 @@
 # Mô tả API
 
+## Giải thích SHAP
+
+`POST /predict` trả thêm `explanation`: trạng thái, xác suất tham chiếu, nguồn và cỡ mẫu, cùng đóng góp có dấu cho sáu trường gốc. [SHAP Exact](https://shap.readthedocs.io/en/stable/generated/shap.ExactExplainer.html) tính trên xác suất lớp TARGET=1 của toàn bộ pipeline, bao gồm sigmoid nếu artifact có hiệu chỉnh. Việc che từng trường gốc giữ nhóm cột one-hot của trường nhất quán. Tổng đóng góp cộng xác suất tham chiếu bằng xác suất đã dự đoán trong sai số số học. Ước lượng phụ thuộc tập tham chiếu và cách che độc lập, không xác lập quan hệ nhân quả.
+
+Backend lưu `explanation` trong `response_json` cùng snapshot đầu vào, ngưỡng và phiên bản mô hình. Kết quả cũ giữ nguyên. Trạng thái `unavailable` cho biết thiếu tham chiếu hoặc không thể tính trong lượt dự đoán. Phản hồi `shap_explanation` cũ vẫn có dạng danh sách để tương thích.
+
+## Mô phỏng phương án vay
+
+`POST /api/credit-cases/{case_id}/predictions/{prediction_id}/simulation` nhận `AMT_CREDIT`, `AMT_ANNUITY` (có thể null) và `NAME_CONTRACT_TYPE`. Backend xác nhận kết quả thuộc hồ sơ và lấy dữ liệu gốc từ snapshot. ML Service chấm hai đầu vào bằng cùng pipeline và ngưỡng, trả xác suất trước/sau, chênh lệch và thông tin mô hình. Nếu thiếu artifact phiên bản gốc, cả hai được chấm bằng phiên bản hiện hành và `fallback_used=true`. Hai API đều yêu cầu xác thực tương ứng. Không ghi mô phỏng vào hồ sơ hoặc lịch sử.
+
+## Đánh giá hàng loạt
+
+- `POST /api/credit-batches/preview` đếm hồ sơ trong một phạm vi: `{mode:"cases",case_ids:[...]}`, `{mode:"filter",q,predicted}` hoặc `{mode:"import",import_id}`.
+- `POST /api/credit-batches` nhận `selection`, `expected_total` và UUID `request_key`. Gửi lại cùng nội dung và UUID trả cùng tác vụ. Backend chụp snapshot của các hồ sơ khi tạo tác vụ và khóa phiên bản, checksum, ngưỡng F2.
+- `GET /api/credit-batches`, `GET /api/credit-batches/{id}` trả lịch sử hoặc chi tiết hồ sơ lỗi theo trang. Cán bộ xem tác vụ của mình, quản trị viên xem toàn bộ.
+- `GET /api/credit-batches/imports` liệt kê các lần nhập có hồ sơ liên kết. `POST /api/credit-batches/{id}/retry` nhận `expected_total`, `request_key` và tạo tác vụ mới cho các hồ sơ lỗi bằng đầu vào và mô hình hiện hành.
+- `POST /predict/batch` là API nội bộ có token. Worker gửi mỗi lần tối đa tám hồ sơ. ML Service từ chối dùng phiên bản hay ngưỡng khác khi artifact đã khóa không hợp lệ. Hồ sơ sửa giữa lúc xử lý được báo lỗi để chạy lại. Các hồ sơ thành công được lưu vào lịch sử dự đoán.
+
+## Xuất báo cáo
+
+- `GET /api/credit-reports/predictions/{prediction_id}/pdf` xuất kết quả đã lưu theo mã dự đoán. Có biểu đồ nếu lượt dự đoán lưu lời giải thích SHAP trên thang xác suất.
+- `POST /api/credit-reports/excel` nhận một phạm vi gồm `{mode:"predictions",prediction_ids:[...]}`, `{mode:"filter",q}`, `{mode:"case",case_id}` hoặc `{mode:"batch",batch_id}`. Tác vụ chỉ xuất các kết quả thành công mà người dùng có quyền xem. Tệp dùng ngày giờ Việt Nam, xác suất dạng số và cột văn bản dưới dạng chuỗi Excel.
+- Cả hai endpoint yêu cầu ADMIN hoặc OFFICER, ghi audit khi tạo tệp thành công và sử dụng snapshot đã lưu. PDF dùng ReportLab, Excel dùng [XlsxWriter ở chế độ bộ nhớ giới hạn](https://xlsxwriter.readthedocs.io/working_with_memory.html).
+
+## Giám sát dữ liệu
+
+- `GET /api/data-drift` trả phiên bản đang phục vụ, mức PSI, cỡ mẫu tối thiểu, lịch và kết quả gần nhất cho phiên bản đó.
+- `POST /api/data-drift/runs` nhận `window_days` từ 1 đến 365 và lưu kết quả của một lượt kiểm tra. `GET /api/data-drift/runs?alerts_only=&page=&page_size=` tra cứu lịch sử. `GET /api/data-drift/runs/{id}` lấy kết quả đã lưu, gồm phân phối mỗi đặc trưng nếu có tham chiếu.
+- `PUT /api/data-drift/schedule` nhận `window_days` và `interval_hours` từ 1 đến 720 hoặc null để tắt lịch. Các API tại `/api/data-drift` chỉ cấp cho ADMIN. ML Service trả tham chiếu phiên bản đang phục vụ tại `GET /model/drift-reference`, có xác thực bằng token nội bộ.
+- `POST /api/credit-cases` và `POST /api/credit-cases/imports/preview` nhận thêm `data_origin` với các giá trị `real`, `dataset`, `sample` và `unverified` (mặc định). Nguồn được lưu theo hồ sơ và không thuộc đầu vào của mô hình.
+
 ## Luồng khách hàng hiện tại
 
 Giao diện chính dùng `/api/credit-cases`: danh sách/chi tiết hồ sơ Home Credit, cập nhật

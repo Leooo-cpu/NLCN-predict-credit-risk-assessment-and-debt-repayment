@@ -29,6 +29,22 @@ def _field(name):
 PredictRequest = create_model("PredictRequest", __base__=_HomeCreditInput, **{name: _field(name) for name in FEATURES})
 
 
+class ShapContribution(BaseModel):
+    feature: str
+    value: float
+
+
+class ShapExplanation(BaseModel):
+    status: Literal["available", "unavailable"]
+    reason: str | None = None
+    output: Literal["payment_difficulty_probability"] | None = None
+    method: Literal["exact_interventional"] | None = None
+    baseline_probability: float | None = None
+    background_size: int | None = None
+    background_source: Literal["training_sample", "training_subset"] | None = None
+    contributions: list[ShapContribution] = Field(default_factory=list)
+
+
 class PredictResponse(BaseModel):
     payment_difficulty_probability: float
     other_outcome_probability: float
@@ -46,10 +62,26 @@ class PredictResponse(BaseModel):
     probability_calibrated: bool = False
     imputed_features: list[str]
     shap_explanation: list[dict] = Field(default_factory=list)
-    explanation_note: str = "Chưa triển khai SHAP cho hợp đồng Home Credit; không dùng heuristic mô phỏng."
+    explanation: ShapExplanation | None = None
+    explanation_note: str = "Giải thích SHAP mô tả đóng góp vào đầu ra của mô hình và không xác lập quan hệ nhân quả."
     disclaimer: str = "Ước lượng sự kiện TARGET=1 của Home Credit; 1-p không phải bảo đảm trả nợ đầy đủ. Điểm chỉ minh họa."
 
 
 class TrainingRequest(BaseModel):
     requested_by: int
     requester_name: str = Field(min_length=1, max_length=255)
+
+
+class SimulationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    model_version: str = Field(min_length=1, max_length=64)
+    baseline: PredictRequest
+    scenario: PredictRequest
+
+
+class BatchPredictRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+    model_version: str = Field(min_length=1, max_length=64)
+    model_checksum: str = Field(pattern=r"^[a-f0-9]{64}$")
+    threshold: float = Field(ge=0, le=1)
+    rows: list[dict] = Field(min_length=1, max_length=16)

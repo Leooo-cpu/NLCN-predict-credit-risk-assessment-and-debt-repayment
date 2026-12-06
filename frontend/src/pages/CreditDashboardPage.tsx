@@ -5,11 +5,15 @@ import { useReadRequest } from "../hooks/useReadRequest";
 import { Loading } from "../components/Loading";
 import { PageHeader, ErrorState, EmptyState } from "../components/UI";
 import { formatNumber } from "../utils/format";
+import { driftStatusLabels } from "../utils/creditLabels";
+import type { DriftStatus } from "../creditTypes";
 interface Summary {
   total_cases: number;
   total_predictions: number;
   assessed_cases: number;
   source_counts: Record<string, number>;
+  batch?: { jobs: number; succeeded: number; failed: number };
+  data_drift?: { status: DriftStatus; model_version: string; created_at: string } | null;
 }
 export function CreditDashboardPage() {
   const { data, loading, error, run } = useReadRequest<Summary>();
@@ -67,6 +71,23 @@ export function CreditDashboardPage() {
                 />
               </div>
             )}
+            {data.batch && <section className="card space-y-4">
+              <h2>Đánh giá hàng loạt</h2>
+              <dl className="detail-grid">
+                <div><dt>Số tác vụ</dt><dd>{formatNumber(data.batch.jobs)}</dd></div>
+                <div><dt>Hồ sơ xử lý thành công</dt><dd>{formatNumber(data.batch.succeeded)}</dd></div>
+                <div><dt>Hồ sơ xử lý thất bại</dt><dd>{formatNumber(data.batch.failed)}</dd></div>
+              </dl>
+              <Link className="text-link" to="/predictions?batch=all">Xem lịch sử tác vụ</Link>
+            </section>}
+            {data.data_drift !== undefined && <section className="card space-y-3">
+              <h2>Giám sát thay đổi dữ liệu</h2>
+              {data.data_drift ? <>
+                <p className="font-medium">{driftStatusLabels[data.data_drift.status]}</p>
+                <p className="text-sm text-muted">Lần kiểm tra gần nhất · {data.data_drift.model_version} · {new Date(data.data_drift.created_at).toLocaleString("vi-VN")}</p>
+              </> : <p className="text-sm text-muted">Chưa có kết quả giám sát dữ liệu.</p>}
+              <Link className="text-link" to="/models?tab=drift">Mở giám sát thay đổi dữ liệu</Link>
+            </section>}
             <section className="card space-y-4">
               <h2>Nguồn và phạm vi dữ liệu</h2>
               <p className="text-sm">

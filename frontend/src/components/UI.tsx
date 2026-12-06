@@ -1,4 +1,17 @@
 import { useId, type ReactNode, type InputHTMLAttributes } from "react";
+export function Term({ children, help }: { children: ReactNode; help: string }) {
+  const id = useId();
+  return (
+    <span className="group relative inline-block">
+      <span tabIndex={0} aria-describedby={id} className="cursor-help underline decoration-dotted underline-offset-4">
+        {children}
+      </span>
+      <span id={id} role="tooltip" className="pointer-events-none invisible absolute bottom-full left-0 z-20 mb-1 w-52 max-w-[65vw] rounded bg-slate-900 p-2 text-left text-xs font-normal normal-case leading-normal text-white shadow-lg group-hover:visible group-focus-within:visible">
+        {help}
+      </span>
+    </span>
+  );
+}
 export function PageHeader({
   title,
   description,

@@ -48,6 +48,8 @@ ml-service/artifacts/plots/
 ml-service/artifacts/versions/home-credit-nlcn-*/
 ml-service/artifacts/versions/home-credit-????????T*Z/
 ml-service/artifacts/versions/**/evaluation_curves.json
+ml-service/artifacts/versions/**/shap_background.json
+ml-service/artifacts/versions/**/drift_reference.json
 ml-service/data/raw/
 ml-service/data/processed/
 **/home-credit-default-risk/*.csv

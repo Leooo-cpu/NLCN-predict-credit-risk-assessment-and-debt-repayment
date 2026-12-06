@@ -5,6 +5,7 @@ import { useAuth } from "../auth/AuthContext";
 import { Pager } from "../components/Pager";
 import { Loading } from "../components/Loading";
 import { CreditCaseImportDialog } from "../components/CreditCaseImportDialog";
+import { CreditBatchActions } from "../components/CreditBatchActions";
 import {
   DataTable,
   EmptyState,
@@ -28,6 +29,8 @@ export function CreditCaseListPage({
   const [status, setStatus] = useState("");
   const [applied, setApplied] = useState({ q: "", status: "", page: 1, newest: false });
   const [importOpen, setImportOpen] = useState(false);
+  const [importRevision, setImportRevision] = useState(0);
+  const [selected, setSelected] = useState<number[]>([]);
   const submitted = useRef("");
   const { data, loading, error, run } = useReadRequest<Paginated<CreditCase>>();
   const load = useCallback(
@@ -88,6 +91,7 @@ export function CreditCaseListPage({
       {importOpen && <CreditCaseImportDialog onClose={() => setImportOpen(false)} onImported={() => {
         setQ("");
         setStatus("");
+        setImportRevision((previous) => previous + 1);
         void load(1, "", "", true);
       }} />}
       <section className="card space-y-5" aria-label="Tra cứu hồ sơ">
@@ -107,7 +111,6 @@ export function CreditCaseListPage({
             value={q}
             onChange={(event) => setQ(event.target.value)}
           />
-          {!customers && (
             <div className="w-full sm:w-48">
               <label
                 htmlFor="prediction-status"
@@ -126,9 +129,14 @@ export function CreditCaseListPage({
                 <option value="false">Chưa dự đoán</option>
               </select>
             </div>
-          )}
           <button className="btn-secondary">Tìm kiếm</button>
         </form>
+        {customers && canWrite && <CreditBatchActions
+          selected={selected}
+          q={applied.q}
+          predicted={applied.status ? applied.status === "true" : undefined}
+          importRevision={importRevision}
+        />}
         {loading ? (
           <Loading />
         ) : error ? (
@@ -157,6 +165,8 @@ export function CreditCaseListPage({
                   items={data.items}
                   customers={customers}
                   canWrite={canWrite}
+                  selected={selected}
+                  onSelection={setSelected}
                 />
               )}
               <Pager
@@ -177,17 +187,29 @@ function CreditCaseTable({
   items,
   customers,
   canWrite,
+  selected,
+  onSelection,
 }: {
   items: CreditCase[];
   customers: boolean;
   canWrite: boolean;
+  selected: number[];
+  onSelection: (ids: number[]) => void;
 }) {
+  const canSelect = customers && canWrite;
+  const currentIds = items.map((item) => item.id);
+  const allSelected = currentIds.every((id) => selected.includes(id));
   return (
     <DataTable label="Danh sách hồ sơ">
       <table className="table">
         <caption>{customers ? "Khách hàng" : "Hồ sơ và dự đoán"}</caption>
         <thead>
           <tr>
+            {canSelect && <th scope="col">
+              <input type="checkbox" aria-label="Chọn tất cả hồ sơ trên trang" checked={allSelected} onChange={() =>
+                onSelection(allSelected ? selected.filter((id) => !currentIds.includes(id)) : [...new Set([...selected, ...currentIds])])
+              } />
+            </th>}
             <th scope="col">Khách hàng / hồ sơ</th>
             <th scope="col">
               Số tiền vay
@@ -205,6 +227,11 @@ function CreditCaseTable({
         <tbody>
           {items.map((item) => (
             <tr key={item.id}>
+              {canSelect && <td>
+                <input type="checkbox" aria-label={`Chọn hồ sơ ${item.display_name}`} checked={selected.includes(item.id)} onChange={() =>
+                  onSelection(selected.includes(item.id) ? selected.filter((id) => id !== item.id) : [...selected, item.id])
+                } />
+              </td>}
               <td className="min-w-48">
                 <Link
                   className="text-link"

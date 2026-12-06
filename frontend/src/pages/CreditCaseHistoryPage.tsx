@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import { Pager } from "../components/Pager";
 import { Loading } from "../components/Loading";
-import { CasePredictionCard } from "../components/CasePredictionCard";
+import { CaseResultTabs } from "../components/CaseResultTabs";
+import { CreditBatchHistory } from "../components/CreditBatchHistory";
+import { ReportExportButton } from "../components/ReportExportButton";
 import {
   DataTable,
   EmptyState,
@@ -17,7 +19,10 @@ import { modelVersionLabel, paymentDifficultyLabel } from "../utils/creditLabels
 import type { CasePrediction } from "../creditTypes";
 import type { Paginated } from "../types";
 export function CreditCaseHistoryPage() {
+  const [search] = useSearchParams();
+  const batch = search.get("batch");
   const [selected, setSelected] = useState<CasePrediction | null>(null);
+  const [exportIds, setExportIds] = useState<number[]>([]);
   const [q, setQ] = useState("");
   const [applied, setApplied] = useState({ q: "", page: 1 });
   const submitted = useRef("");
@@ -56,6 +61,11 @@ export function CreditCaseHistoryPage() {
         title="Lịch sử dự đoán theo khách hàng"
         description="Tra cứu và xem lại các kết quả đã lưu của từng hồ sơ."
       />
+      <nav className="actions" aria-label="Loại lịch sử">
+        <Link className={batch == null ? "btn-primary" : "btn-secondary"} aria-current={batch == null ? "page" : undefined} to="/predictions">Lượt dự đoán</Link>
+        <Link className={batch != null ? "btn-primary" : "btn-secondary"} aria-current={batch != null ? "page" : undefined} to="/predictions?batch=all">Tác vụ đánh giá hàng loạt</Link>
+      </nav>
+      {batch != null ? <CreditBatchHistory key={batch} jobId={/^\d+$/.test(batch) ? Number(batch) : undefined} /> : <>
       <section className="card space-y-5">
         <form
           className="toolbar"
@@ -74,6 +84,10 @@ export function CreditCaseHistoryPage() {
           />
           <button className="btn-secondary">Tìm kiếm</button>
         </form>
+        <div className="actions">
+          <ReportExportButton label="Xuất Excel theo bộ lọc" report={{ format: "excel", scope: { mode: "filter", q: applied.q } }} disabled={!data?.items.length || loading} />
+          <ReportExportButton label={`Xuất Excel đã chọn (${exportIds.length})`} report={{ format: "excel", scope: { mode: "predictions", prediction_ids: exportIds } }} disabled={!exportIds.length} />
+        </div>
         {loading ? (
           <Loading />
         ) : error ? (
@@ -100,6 +114,7 @@ export function CreditCaseHistoryPage() {
                     <caption>Lịch sử dự đoán theo khách hàng</caption>
                     <thead>
                       <tr>
+                        <th scope="col">Chọn xuất Excel</th>
                         <th scope="col">Khách hàng / hồ sơ</th>
                         <th scope="col">Thời gian dự đoán</th>
                         <th scope="col">Phiên bản dữ liệu đầu vào</th>
@@ -117,6 +132,9 @@ export function CreditCaseHistoryPage() {
                             selected?.id === item.id ? "bg-brand-50" : ""
                           }
                         >
+                          <td><input type="checkbox" aria-label={`Chọn dự đoán số ${item.id} để xuất Excel`} checked={exportIds.includes(item.id)} onChange={() =>
+                            setExportIds((ids) => ids.includes(item.id) ? ids.filter((id) => id !== item.id) : [...ids, item.id])
+                          } /></td>
                           <td className="min-w-48">
                             <Link
                               to={`/customers/${item.case_id}`}
@@ -149,6 +167,7 @@ export function CreditCaseHistoryPage() {
                             >
                               Xem kết quả #{item.id}
                             </button>
+                            <ReportExportButton compact label={`Xuất PDF #${item.id}`} report={{ format: "pdf", predictionId: item.id }} />
                           </td>
                         </tr>
                       ))}
@@ -166,7 +185,8 @@ export function CreditCaseHistoryPage() {
           )
         )}
       </section>
-      {selected && <CasePredictionCard prediction={selected} focusResult />}
+      {selected && <CaseResultTabs key={selected.id} prediction={selected} focusResult />}
+      </>}
     </div>
   );
 }

@@ -30,8 +30,8 @@ def row(index, code=None):
             "", 35, 2.5, "Vay tiền mặt", "Lái xe"]
 
 
-def preview(client, headers, content):
-    return client.post(ENDPOINT + "/preview", headers=headers, data={"confirm_source_unit": "true"},
+def preview(client, headers, content, data_origin="unverified"):
+    return client.post(ENDPOINT + "/preview", headers=headers, data={"confirm_source_unit": "true", "data_origin": data_origin},
                        files={"file": ("test.csv", content, "text/csv")})
 
 
@@ -48,7 +48,7 @@ def test_preview_errors_confirm_batches_and_replay(client, monkeypatch):
     invalid = row(9)
     invalid[2] = "=1+1"
     row_values = [row(i) for i in range(205)] + [row(250, "dupe"), row(251, "DUPE"), invalid]
-    response = preview(client, headers, workbook(row_values))
+    response = preview(client, headers, workbook(row_values), data_origin="real")
     assert response.status_code == 200, response.text
     project = response.json()
     assert (project["total"], project["valid"], project["error_rows"]) == (208, 205, 3)
@@ -74,6 +74,7 @@ def test_preview_errors_confirm_batches_and_replay(client, monkeypatch):
     assert summary["total_cases"] == 205 and summary["source_counts"] == {"excel_import": 205}
     with SessionLocal() as db:
         assert db.scalar(select(func.count()).select_from(CreditCase)) == 205
+        assert db.scalar(select(func.count()).select_from(CreditCase).where(CreditCase.data_origin == "real")) == 205
         assert db.scalar(select(func.count()).select_from(CreditCase).where(CreditCase.reference_target.is_not(None))) == 0
         assert db.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.action == "IMPORT_CREDIT_CASES")) == 1
 
@@ -91,3 +92,28 @@ def test_preview_missing_columns_file_size_and_permissions(client):
     invalid = client.post(ENDPOINT + "/preview", headers=headers, data={"confirm_source_unit": "true"},
                           files={"file": ("bad.xlsx", b"This is not Excel")})
     assert invalid.status_code == 422
+
+
+def test_import_distinguishes_positive_days_source_days_and_legacy_years():
+    headers = list(importer.COLUMNS.values())
+    positive = [*headers]
+    positive[4:6] = ["Số ngày tuổi", "Thời gian đã làm việc (ngày)"]
+    source = [*headers]
+    source[4:6] = ["DAYS_BIRTH", "DAYS_EMPLOYED"]
+    for columns, values, expected in [
+        (positive, [9461, 1250], [-9461, -1250]),
+        (positive, [9461, ""], [-9461, None]),
+        (source, [-9461, 365243], [-9461, 365243]),
+        (source, [-9461, 0], [-9461, 0]),
+        (headers, [26, 1], [-9490, -365]),
+    ]:
+        record = row(1)
+        record[4:6] = values
+        parsed, errors, total = importer.parse_file("test.csv", workbook([record], columns))
+        assert not errors and total == 1
+        assert [parsed[0]["inputs"][key] for key in ("DAYS_BIRTH", "DAYS_EMPLOYED")] == expected
+    for columns, values in [(positive, [-9461, 0]), (source, [9461, 0]), (positive, [0, 0])]:
+        record = row(1)
+        record[4:6] = values
+        parsed, errors, _ = importer.parse_file("test.csv", workbook([record], columns))
+        assert not parsed and errors
