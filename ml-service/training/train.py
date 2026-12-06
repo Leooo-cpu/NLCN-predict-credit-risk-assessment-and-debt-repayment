@@ -527,6 +527,8 @@ def train_version(frame, version: str, artifact_root=ROOT / "artifacts", *, part
         progress("refit", selected_model=selected, thresholds=threshold_selection)
     fitted = refit_selected_on_training(training, selected, calibrated=True)
     joblib.dump(fitted.pipeline, destination / "credit_pipeline.joblib")
+    from app.explanations import write_background
+    shap_background_sha256 = write_background(training.x, destination)
     # Persist state BEFORE the only Test predict/metric call. Never tune from its results.
     (destination / "test_evaluation_started.txt").write_text(datetime.now(timezone.utc).isoformat(), encoding="utf-8")
     if progress:
@@ -540,6 +542,7 @@ def train_version(frame, version: str, artifact_root=ROOT / "artifacts", *, part
     (destination / "sample_request.json").write_text(json.dumps(sample, indent=2), encoding="utf-8")
     metadata = {
         "version": version, "algorithm": selected, "training_dataset": DATASET,
+        "shap_background_sha256": shap_background_sha256,
         "contract_version": CONTRACT_VERSION, "features": FEATURES,
         "input_specification": FEATURE_SPEC, "amount_unit": "HOME_CREDIT_SOURCE",
         "target_meaning": TARGET_MEANING, "positive_class": 1,

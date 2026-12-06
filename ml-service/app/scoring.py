@@ -87,18 +87,23 @@ def request_to_frame(payload: PredictRequest):
     return frame_from_values(payload.model_dump())
 
 
-def predict(payload: PredictRequest) -> PredictResponse:
+def predict(payload: PredictRequest, *, include_explanation: bool = True) -> PredictResponse:
     pipeline, info = _ensure_loaded()
-    return predict_bundle(payload, pipeline, info)
+    return predict_bundle(payload, pipeline, info, include_explanation=include_explanation)
 
 
-def predict_bundle(payload: PredictRequest, pipeline, info) -> PredictResponse:
+def predict_bundle(payload: PredictRequest, pipeline, info, *, include_explanation=False) -> PredictResponse:
     frame = request_to_frame(payload)
     probability = float(pipeline.predict_proba(frame)[0, 1])
     if not np.isfinite(probability) or not 0 <= probability <= 1:
         raise ValueError("Model returned an invalid probability")
     cleaned = base_pipeline(pipeline).named_steps["preprocess"].named_steps["clean"].transform(frame)
     missing = cleaned.columns[cleaned.isna().iloc[0]].tolist()
+    explanation = None
+    if include_explanation:
+        from app.explanations import explain
+        directory = artifact_directory(Path(get_settings().artifact_dir), info["version"])
+        explanation = explain(frame, pipeline, probability, directory, info.get("shap_background_sha256"))
     return PredictResponse(
         payment_difficulty_probability=probability,
         other_outcome_probability=1 - probability,
@@ -110,7 +115,7 @@ def predict_bundle(payload: PredictRequest, pipeline, info) -> PredictResponse:
         deployment_number=info.get("deployment_number"),
         probability_calibrated=info.get("probability_calibrated", False),
         data_source=info["training_dataset"], outcome_definition=TARGET_MEANING["1"],
-        imputed_features=missing,
+        imputed_features=missing, explanation=explanation,
     )
 
 

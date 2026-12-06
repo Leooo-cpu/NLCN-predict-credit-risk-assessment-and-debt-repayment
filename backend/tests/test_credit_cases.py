@@ -163,3 +163,6 @@ def test_saved_customer_prediction_with_real_ml_api(client, monkeypatch):
     history = client.get(f"/api/credit-cases/{case_id}/predictions", headers=auth).json()
     assert len(history) == 1 and history[0]["id"] == response.json()["id"]
     assert history[0]["inputs_snapshot"] == INPUTS
+    explanation = history[0]["response_json"]["explanation"]
+    assert explanation == result["response_json"]["explanation"]
+    assert explanation["status"] == "available"

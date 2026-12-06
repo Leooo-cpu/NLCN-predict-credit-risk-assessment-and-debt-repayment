@@ -108,9 +108,9 @@ def activate_training(version: str):
 
 
 @app.post("/predict", response_model=PredictResponse)
-def predict_endpoint(payload: PredictRequest):
+def predict_endpoint(payload: PredictRequest, include_explanation: bool = True):
     try:
-        return predict(payload)
+        return predict(payload, include_explanation=include_explanation)
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=f"Lỗi dự đoán: {exc}") from exc
 

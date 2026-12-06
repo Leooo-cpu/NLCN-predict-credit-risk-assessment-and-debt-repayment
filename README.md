@@ -98,6 +98,10 @@ Training dùng phân tầng 80/20 với seed 42. Ba mô hình được so bằng
 3. Đăng nhập bằng Admin để xem **Mô hình**. Kiểm tra trạng thái dataset, bấm **Bắt đầu huấn luyện** và xác nhận. Bảng hiển thị tiến độ, kết quả từng fold và hai ngưỡng. Artifact chỉ được cấp số sau khi xác minh thành công. Admin có thể dùng **Kích hoạt lại** để khôi phục phiên bản trước.
 4. Dừng và khởi động lại để xem mô hình phục vụ, lịch sử tác vụ và dự đoán vẫn còn.
 
+### Giải thích AI (SHAP)
+
+Sau khi dự đoán, mở **Giải thích AI (SHAP)** trong kết quả đánh giá hoặc lịch sử. Biểu đồ phân tích xác suất gặp khó khăn thanh toán của pipeline đang phục vụ, bao gồm hiệu chỉnh nếu áp dụng. Các đóng góp tính bằng điểm phần trăm so với xác suất tham chiếu. Phiên bản mới dùng tối đa 32 dòng Training và phiên bản trước dùng dòng Training mẫu nếu artifact còn lưu. Giải thích gắn với snapshot của từng kết quả đã lưu. Xem [hợp đồng giải thích](docs/api.md#giải-thích-shap).
+
 ## Kiểm thử
 
 ```powershell

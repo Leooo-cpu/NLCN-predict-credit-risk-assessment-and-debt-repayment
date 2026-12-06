@@ -48,6 +48,12 @@ def test_active_model_api_valid_missing_extra_and_null(active_client, monkeypatc
         prediction["payment_difficulty_probability"] >= info["classification_threshold"]
     )
     assert prediction["shap_explanation"] == []
+    explanation = prediction["explanation"]
+    assert explanation["status"] == "available"
+    assert explanation["baseline_probability"] + sum(row["value"] for row in explanation["contributions"]) == pytest.approx(
+        prediction["payment_difficulty_probability"]
+    )
+    assert client.post("/predict?include_explanation=false", json=sample).json()["explanation"] is None
     assert "repayment_probability" not in prediction
     assert client.post("/predict", json={**sample, "TARGET": 1}).status_code == 422
     assert client.post("/predict", json={**sample, "SK_ID_CURR": 1}).status_code == 422
@@ -65,7 +71,7 @@ def test_active_model_api_valid_missing_extra_and_null(active_client, monkeypatc
     cutoff = info["classification_threshold"]
     for p, expected in [(np.nextafter(cutoff, 0), False), (cutoff, True), (np.nextafter(cutoff, 1), True)]:
         monkeypatch.setattr(pipeline, "predict_proba", lambda frame: np.array([[1 - p, p]]))
-        boundary = client.post("/predict", json=sample)
+        boundary = client.post("/predict?include_explanation=false", json=sample)
         assert boundary.status_code == 200
         assert boundary.json()["predicted_payment_difficulty"] is expected
 

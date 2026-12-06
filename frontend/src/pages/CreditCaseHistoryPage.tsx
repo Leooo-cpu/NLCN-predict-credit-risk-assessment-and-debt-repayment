@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import { Pager } from "../components/Pager";
 import { Loading } from "../components/Loading";
-import { CasePredictionCard } from "../components/CasePredictionCard";
+import { CaseResultTabs } from "../components/CaseResultTabs";
 import {
   DataTable,
   EmptyState,
@@ -166,7 +166,7 @@ export function CreditCaseHistoryPage() {
           )
         )}
       </section>
-      {selected && <CasePredictionCard prediction={selected} focusResult />}
+      {selected && <CaseResultTabs key={selected.id} prediction={selected} focusResult />}
     </div>
   );
 }

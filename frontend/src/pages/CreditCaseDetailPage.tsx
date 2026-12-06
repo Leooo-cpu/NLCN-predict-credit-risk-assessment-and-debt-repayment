@@ -4,7 +4,7 @@ import { api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { Loading } from "../components/Loading";
 import { CreditCaseForm } from "../components/CreditCaseForm";
-import { CasePredictionCard } from "../components/CasePredictionCard";
+import { CaseResultTabs } from "../components/CaseResultTabs";
 import {
   DataTable,
   EmptyState,
@@ -115,7 +115,8 @@ export function CreditCaseDetailPage({
       )}
       {mode !== "customers" &&
         (selected ? (
-          <CasePredictionCard
+          <CaseResultTabs
+            key={`${selected.id}-${focusRequest}`}
             prediction={selected}
             revision={record.input_revision}
             focusResult={focusResult}

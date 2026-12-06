@@ -1,5 +1,11 @@
 # Mô tả API
 
+## Giải thích SHAP
+
+`POST /predict` trả thêm `explanation`: trạng thái, xác suất tham chiếu, nguồn và cỡ mẫu, cùng đóng góp có dấu cho sáu trường gốc. [SHAP Exact](https://shap.readthedocs.io/en/stable/generated/shap.ExactExplainer.html) tính trên xác suất lớp TARGET=1 của toàn bộ pipeline, bao gồm sigmoid nếu artifact có hiệu chỉnh. Việc che từng trường gốc giữ nhóm cột one-hot của trường nhất quán. Tổng đóng góp cộng xác suất tham chiếu bằng xác suất đã dự đoán trong sai số số học. Ước lượng phụ thuộc tập tham chiếu và cách che độc lập, không xác lập quan hệ nhân quả.
+
+Backend lưu `explanation` trong `response_json` cùng snapshot đầu vào, ngưỡng và phiên bản mô hình. Kết quả cũ giữ nguyên. Trạng thái `unavailable` cho biết thiếu tham chiếu hoặc không thể tính trong lượt dự đoán. Phản hồi `shap_explanation` cũ vẫn có dạng danh sách để tương thích.
+
 ## Luồng khách hàng hiện tại
 
 Giao diện chính dùng `/api/credit-cases`: danh sách/chi tiết hồ sơ Home Credit, cập nhật

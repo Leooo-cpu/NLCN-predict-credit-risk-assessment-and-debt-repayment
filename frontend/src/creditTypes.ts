@@ -1,5 +1,13 @@
 export type CreditInputs = Record<string, string | number | null>;
 
+export interface ShapExplanation {
+  status: "available" | "unavailable";
+  baseline_probability: number | null;
+  background_size: number | null;
+  background_source: "training_sample" | "training_subset" | null;
+  contributions: { feature: string; value: number }[];
+}
+
 export interface CasePrediction {
   id: number;
   case_id: number;
@@ -15,7 +23,13 @@ export interface CasePrediction {
   risk_level: string;
   credit_score: number;
   created_at: string;
-  response_json: { imputed_features: string[]; disclaimer: string; explanation_note: string; probability_calibrated?: boolean };
+  response_json: {
+    imputed_features: string[];
+    disclaimer: string;
+    explanation_note: string;
+    probability_calibrated?: boolean;
+    explanation?: ShapExplanation | null;
+  };
   display_name?: string;
   source_application_id?: number | null;
   external_code?: string | null;
