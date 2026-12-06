@@ -77,3 +77,11 @@ class SimulationRequest(BaseModel):
     model_version: str = Field(min_length=1, max_length=64)
     baseline: PredictRequest
     scenario: PredictRequest
+
+
+class BatchPredictRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+    model_version: str = Field(min_length=1, max_length=64)
+    model_checksum: str = Field(pattern=r"^[a-f0-9]{64}$")
+    threshold: float = Field(ge=0, le=1)
+    rows: list[dict] = Field(min_length=1, max_length=16)

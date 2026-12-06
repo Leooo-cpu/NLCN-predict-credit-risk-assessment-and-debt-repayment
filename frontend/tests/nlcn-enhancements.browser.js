@@ -49,5 +49,20 @@ async (page) => {
   if (history.length !== 1 || history[0].inputs_snapshot.AMT_CREDIT !== inputs.AMT_CREDIT) {
     throw new Error("Official history changed during simulation");
   }
-  return { shap: "six real contributions persisted after reload", simulation: "real scenario compare, reset and delete", viewport: 390 };
+  await page.goto(`${frontend}/customers`);
+  const search = page.getByRole("searchbox", { name: "Tên hoặc mã hồ sơ nguồn" });
+  await search.fill(record.display_name);
+  await page.getByRole("button", { name: "Tìm kiếm" }).click();
+  await page.getByRole("checkbox", { name: `Chọn hồ sơ ${record.display_name}` }).check();
+  await page.getByRole("button", { name: "Đánh giá hàng loạt", exact: true }).click();
+  await page.getByRole("group", { name: "Xác nhận đánh giá hàng loạt" }).getByText("1 hồ sơ", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Xác nhận đánh giá", exact: true }).click();
+  await page.waitForURL(/\/predictions\?batch=\d+/);
+  const batch = page.getByRole("region", { name: /Chi tiết tác vụ/ });
+  await batch.getByText("Đã hoàn tất · 100,00%", { exact: true }).waitFor();
+  await page.reload();
+  await batch.getByText("Đã hoàn tất · 100,00%", { exact: true }).waitFor();
+  const assessed = await json(await page.request.get(`${backend}/api/credit-cases/${record.id}/predictions`, { headers }));
+  if (assessed.length !== 2) throw new Error("Batch did not retain both official predictions");
+  return { shap: true, simulation: true, batch: "persisted after reload and added official prediction", viewport: 390 };
 }

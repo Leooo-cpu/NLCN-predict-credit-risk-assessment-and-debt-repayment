@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from app import training_jobs
 from app.config import get_settings
 from app.deployments import deployment_state
-from app.schemas import PredictRequest, PredictResponse, SimulationRequest, TrainingRequest
+from app.schemas import BatchPredictRequest, PredictRequest, PredictResponse, SimulationRequest, TrainingRequest
 from app.scoring import (
     ModelArtifactUnavailable, evaluation_curves, input_contract, metadata, predict,
     predict_bundle, sample_request, serving_bundle,
@@ -144,6 +144,27 @@ def compare_predictions(payload: SimulationRequest):
         "difference": scenario.payment_difficulty_probability - baseline.payment_difficulty_probability,
         "fallback_used": fallback,
     }
+
+
+@app.post("/predict/batch", dependencies=training_guard)
+def predict_batch(payload: BatchPredictRequest):
+    try:
+        pipeline, info = serving_bundle(payload.model_version)
+    except ModelArtifactUnavailable as exc:
+        raise HTTPException(409, "Artifact đã khóa cho tác vụ không còn khả dụng.") from exc
+    if info["pipeline_sha256"] != payload.model_checksum or info["classification_threshold"] != payload.threshold:
+        raise HTTPException(409, "Artifact hoặc ngưỡng của tác vụ đã thay đổi.")
+    rows = []
+    for row in payload.rows:
+        try:
+            inputs = PredictRequest.model_validate(row)
+            result = predict_bundle(inputs, pipeline, info, include_explanation=True)
+            rows.append({"result": result.model_dump()})
+        except ValidationError:
+            rows.append({"error": "Đầu vào không phù hợp với hợp đồng Home Credit."})
+        except Exception:
+            rows.append({"error": "ML Service không thể chấm hồ sơ này."})
+    return {"rows": rows}
 
 
 @app.post("/validate/batch")

@@ -1,7 +1,7 @@
 from copy import deepcopy
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import String, cast, or_, update, func
+from sqlalchemy import update, func
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.exceptions import AppError, NotFoundError
@@ -9,9 +9,12 @@ from app.core.roles import ADMIN, OFFICER
 from app.database import get_db
 from app.dependencies import require_roles
 from app.models.credit_case import CreditCase, CreditPrediction
+from app.models.credit_batch import CreditBatch
 from app.schemas.common import Paginated
 from app.schemas.credit_case import CreditCaseCreate, CreditCasePublic, CreditCaseUpdate, CreditCaseScore, CreditCaseSimulation, CreditPredictionPublic
 from app.services.audit import write_audit
+from app.services.credit_batches import job_scope
+from app.services.credit_predictions import case_filters, prediction_record
 from app.services.ml_client import request_home_credit
 
 router = APIRouter(prefix="/api/credit-cases", tags=["customer-credit-assessments"])
@@ -34,17 +37,12 @@ def public_case(db, case):
 
 
 @router.get("", response_model=Paginated[CreditCasePublic])
-def list_cases(q: str | None = None, predicted: bool | None = None,
+def list_cases(q: str | None = None, predicted: bool | None = None, newest: bool = False,
                page: int = Query(1, ge=1), page_size: int = Query(10, ge=1, le=100),
                db: Session = Depends(get_db), _=Depends(read)):
-    query = db.query(CreditCase)
-    if q:
-        query = query.filter(or_(CreditCase.display_name.ilike(f"%{q}%"), CreditCase.external_code.ilike(f"%{q}%"),
-                                 cast(CreditCase.source_application_id, String).ilike(f"%{q}%")))
-    if predicted is not None:
-        query = query.filter(CreditCase.predictions.any() if predicted else ~CreditCase.predictions.any())
+    query = db.query(CreditCase).filter(*case_filters(q, predicted))
     total = query.count()
-    cases = query.order_by(CreditCase.id).offset((page - 1) * page_size).limit(page_size).all()
+    cases = query.order_by(CreditCase.id.desc() if newest else CreditCase.id).offset((page - 1) * page_size).limit(page_size).all()
     ids = [case.id for case in cases]
     latest = {}
     for prediction in db.query(CreditPrediction).filter(CreditPrediction.case_id.in_(ids)).order_by(CreditPrediction.id.desc()).all():
@@ -71,11 +69,16 @@ def list_predictions(q: str | None = None, page: int = Query(1, ge=1), page_size
 
 
 @router.get("/summary")
-def summary(db: Session = Depends(get_db), _=Depends(read)):
+def summary(db: Session = Depends(get_db), user=Depends(read)):
     source_counts = dict(db.query(CreditCase.source, func.count()).group_by(CreditCase.source).all())
+    batches = db.query(
+        func.count(CreditBatch.id), func.coalesce(func.sum(CreditBatch.succeeded), 0),
+        func.coalesce(func.sum(CreditBatch.failed), 0),
+    ).filter(*job_scope(user)).one()
     return {"total_cases": sum(source_counts.values()),
             "source_counts": source_counts,
             "total_predictions": db.query(CreditPrediction).count(),
+            "batch": {"jobs": batches[0], "succeeded": batches[1], "failed": batches[2]},
             "assessed_cases": db.query(func.count(func.distinct(CreditPrediction.case_id))).scalar(),
             "source": "Home Credit Default Risk / application_train.csv",
             "reference_target_counts": {str(label): count for label, count in db.query(CreditCase.reference_target, func.count(CreditCase.id)).group_by(CreditCase.reference_target).all()},
@@ -122,28 +125,13 @@ def score_case(case_id: int, payload: CreditCaseScore, db: Session = Depends(get
         raise AppError("Đầu vào đã thay đổi. Tải lại hồ sơ trước khi dự đoán.", 409, "STALE_CREDIT_INPUT")
     inputs = deepcopy(case.inputs_json)
     result = request_home_credit("POST", "/predict", inputs)
-    # The label/identifier never enter the model payload; only the saved inputs do.
-    if not result.get("data_source", "").startswith("Home Credit") or result.get("risk_level") != "NOT_VALIDATED":
-        raise AppError("ML Service trả nguồn mô hình hoặc quy tắc phân nhóm không tương thích", 503)
-    probability = result.get("payment_difficulty_probability")
-    threshold = result.get("classification_threshold")
-    label = result.get("predicted_payment_difficulty")
-    if (type(probability) not in (int, float) or type(threshold) not in (int, float) or
-            not 0 <= probability <= 1 or not 0 <= threshold <= 1 or label is not (probability >= threshold)):
-        raise AppError("ML Service trả xác suất, ngưỡng hoặc nhãn không nhất quán", 503)
+    prediction = prediction_record(case_id, payload.expected_revision, inputs, result, current.id)
     unchanged = db.execute(update(CreditCase).where(
         CreditCase.id == case_id, CreditCase.input_revision == payload.expected_revision,
     ).values(input_revision=CreditCase.input_revision))
     if unchanged.rowcount != 1:
         db.rollback()
         raise AppError("Hồ sơ thay đổi trong khi dự đoán; chưa lưu kết quả. Hãy thử lại.", 409, "STALE_CREDIT_INPUT")
-    prediction = CreditPrediction(
-        case_id=case.id, input_revision=payload.expected_revision, inputs_snapshot=inputs,
-        model_version=result["model_version"], algorithm=result["algorithm"], data_source=result["data_source"],
-        payment_difficulty_probability=result["payment_difficulty_probability"],
-        predicted_payment_difficulty=result["predicted_payment_difficulty"], classification_threshold=result["classification_threshold"],
-        risk_level=result["risk_level"], credit_score=result["credit_score"], response_json=result, created_by=current.id,
-    )
     db.add(prediction)
     db.commit()
     db.refresh(prediction)

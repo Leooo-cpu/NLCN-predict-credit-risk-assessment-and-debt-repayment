@@ -10,6 +10,7 @@ interface Summary {
   total_predictions: number;
   assessed_cases: number;
   source_counts: Record<string, number>;
+  batch?: { jobs: number; succeeded: number; failed: number };
 }
 export function CreditDashboardPage() {
   const { data, loading, error, run } = useReadRequest<Summary>();
@@ -67,6 +68,15 @@ export function CreditDashboardPage() {
                 />
               </div>
             )}
+            {data.batch && <section className="card space-y-4">
+              <h2>Đánh giá hàng loạt</h2>
+              <dl className="detail-grid">
+                <div><dt>Số tác vụ</dt><dd>{formatNumber(data.batch.jobs)}</dd></div>
+                <div><dt>Hồ sơ xử lý thành công</dt><dd>{formatNumber(data.batch.succeeded)}</dd></div>
+                <div><dt>Hồ sơ xử lý thất bại</dt><dd>{formatNumber(data.batch.failed)}</dd></div>
+              </dl>
+              <Link className="text-link" to="/predictions?batch=all">Xem lịch sử tác vụ</Link>
+            </section>}
             <section className="card space-y-4">
               <h2>Nguồn và phạm vi dữ liệu</h2>
               <p className="text-sm">

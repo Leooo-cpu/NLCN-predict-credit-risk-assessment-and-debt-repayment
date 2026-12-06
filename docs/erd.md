@@ -128,3 +128,7 @@ erDiagram
 ```
 
 `deployments` và `serving` cùng ở `deployment_state.sqlite3`. `jobs` ở `training_jobs.sqlite3`, liên hệ theo mã artifact ở cấp ứng dụng.
+
+## Đánh giá hàng loạt
+
+`credit_batches` lưu khóa yêu cầu theo người dùng, khóa mô hình/ngưỡng, lease và số đếm. `credit_batch_items` khóa theo tác vụ và hồ sơ, lưu revision, snapshot, trạng thái, lỗi và ID kết quả nếu thành công. Một lượt chạy lại liên kết tác vụ gốc. Migration `20261206_credit_batch` tạo bảng mới và bổ sung `credit_cases.import_id`, `imported_by` cho các phiên nhập sau nâng cấp.

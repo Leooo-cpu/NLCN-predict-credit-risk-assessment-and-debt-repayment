@@ -106,6 +106,12 @@ Sau khi dự đoán, mở **Giải thích AI (SHAP)** trong kết quả đánh g
 
 Tại **Đánh giá rủi ro**, chọn kết quả đã lưu và mở **Mô phỏng phương án vay**. Điều chỉnh số tiền vay, số tiền trả theo kỳ và loại hợp đồng. Có thể thêm, so sánh, xóa nhiều phương án trong lượt xem. Dùng **Khôi phục thông tin ban đầu** để nạp lại mẫu từ kết quả đã lưu. Hệ thống chấm cả hai phương án bằng cùng một artifact NLCN và báo khi phải dùng phiên bản đang phục vụ thay cho phiên bản cũ.
 
+### Đánh giá hàng loạt
+
+Trong **Khách hàng**, đánh dấu nhiều hồ sơ hoặc chọn tất cả hồ sơ khớp bộ lọc hay một lần nhập Excel/CSV. Bấm **Đánh giá hàng loạt**, kiểm tra số hồ sơ rồi xác nhận. **Lịch sử dự đoán → Tác vụ đánh giá hàng loạt** hiển thị tiến độ, kết quả và lỗi từng hồ sơ sau khi tải lại. Có thể tạo tác vụ mới từ các hồ sơ lỗi. Các đợt nhập được chọn theo phiên nhập từ sau khi nâng cấp. Hồ sơ nhập trước đó vẫn có thể chọn theo danh sách hoặc bộ lọc.
+
+Backend chạy worker đánh giá tự động. Nếu triển khai nhiều tiến trình, chúng chia sẻ SQLite hoặc PostgreSQL và dùng lease trong database để tiếp quản tác vụ dở dang. Cần cấu hình cùng `ML_TRAINING_TOKEN` cho Backend và ML Service, như khi chạy đào tạo. Có thể đặt `BATCH_WORKER_ENABLED=false` trên tiến trình chỉ phục vụ API nếu một tiến trình Backend khác vẫn chạy worker.
+
 ## Kiểm thử
 
 ```powershell

@@ -1,3 +1,4 @@
+from asyncio import to_thread
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -6,8 +7,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.database import SessionLocal, init_db
-from app.routers import auth, customers, dashboard, loans, models, users, home_credit, credit_cases, credit_case_imports
+from app.routers import auth, customers, dashboard, loans, models, users, home_credit, credit_cases, credit_case_imports, credit_batches
 from app.seed import seed_if_needed
+from app.services.credit_batches import start_worker
 
 settings = get_settings()
 
@@ -21,7 +23,14 @@ async def lifespan(_app: FastAPI):
             seed_if_needed(db)
         finally:
             db.close()
-    yield
+    worker = start_worker() if settings.batch_worker_enabled else None
+    try:
+        yield
+    finally:
+        if worker:
+            stop, thread = worker
+            stop.set()
+            await to_thread(thread.join, 5)
 
 
 app = FastAPI(
@@ -53,6 +62,7 @@ app.include_router(models.router)
 app.include_router(home_credit.router)
 app.include_router(credit_case_imports.router)
 app.include_router(credit_cases.router)
+app.include_router(credit_batches.router)
 
 
 @app.get("/health")

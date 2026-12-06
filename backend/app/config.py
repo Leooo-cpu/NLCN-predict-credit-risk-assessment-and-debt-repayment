@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:5173"
     ml_service_url: str = "http://127.0.0.1:8001"
     ml_training_token: str = ""
+    batch_worker_enabled: bool = True
     seed_on_startup: bool = True
 
     admin_email: str = "admin@credit-risk.com"

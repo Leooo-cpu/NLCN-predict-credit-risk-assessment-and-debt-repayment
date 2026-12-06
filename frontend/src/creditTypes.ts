@@ -48,3 +48,29 @@ export interface CreditCase {
   updated_at: string;
   latest_prediction: CasePrediction | null;
 }
+
+export type BatchSelection =
+  | { mode: "cases"; case_ids: number[] }
+  | { mode: "filter"; q: string; predicted?: boolean }
+  | { mode: "import"; import_id: string };
+
+export interface CreditBatch {
+  id: number;
+  parent_id: number | null;
+  status: "queued" | "running" | "completed";
+  model_version: string;
+  algorithm: string;
+  deployment_number: number | null;
+  classification_threshold: number;
+  total: number;
+  processed: number;
+  succeeded: number;
+  failed: number;
+  progress: number;
+  created_at: string;
+  finished_at: string | null;
+}
+
+export interface CreditBatchDetail extends CreditBatch {
+  errors: { case_id: number; display_name: string; input_revision: number; message: string }[];
+}

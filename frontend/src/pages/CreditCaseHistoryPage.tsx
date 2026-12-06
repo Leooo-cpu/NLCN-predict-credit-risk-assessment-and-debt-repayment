@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import { Pager } from "../components/Pager";
 import { Loading } from "../components/Loading";
 import { CaseResultTabs } from "../components/CaseResultTabs";
+import { CreditBatchHistory } from "../components/CreditBatchHistory";
 import {
   DataTable,
   EmptyState,
@@ -17,6 +18,8 @@ import { modelVersionLabel, paymentDifficultyLabel } from "../utils/creditLabels
 import type { CasePrediction } from "../creditTypes";
 import type { Paginated } from "../types";
 export function CreditCaseHistoryPage() {
+  const [search] = useSearchParams();
+  const batch = search.get("batch");
   const [selected, setSelected] = useState<CasePrediction | null>(null);
   const [q, setQ] = useState("");
   const [applied, setApplied] = useState({ q: "", page: 1 });
@@ -56,6 +59,11 @@ export function CreditCaseHistoryPage() {
         title="Lịch sử dự đoán theo khách hàng"
         description="Tra cứu và xem lại các kết quả đã lưu của từng hồ sơ."
       />
+      <nav className="actions" aria-label="Loại lịch sử">
+        <Link className={batch == null ? "btn-primary" : "btn-secondary"} aria-current={batch == null ? "page" : undefined} to="/predictions">Lượt dự đoán</Link>
+        <Link className={batch != null ? "btn-primary" : "btn-secondary"} aria-current={batch != null ? "page" : undefined} to="/predictions?batch=all">Tác vụ đánh giá hàng loạt</Link>
+      </nav>
+      {batch != null ? <CreditBatchHistory key={batch} jobId={/^\d+$/.test(batch) ? Number(batch) : undefined} /> : <>
       <section className="card space-y-5">
         <form
           className="toolbar"
@@ -167,6 +175,7 @@ export function CreditCaseHistoryPage() {
         )}
       </section>
       {selected && <CaseResultTabs key={selected.id} prediction={selected} focusResult />}
+      </>}
     </div>
   );
 }

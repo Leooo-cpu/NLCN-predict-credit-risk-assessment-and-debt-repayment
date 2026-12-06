@@ -103,6 +103,7 @@ def commit_batch(job_id: str, db: Session = Depends(get_db), current=Depends(wri
             case_id = db.scalar(insert_profile.values(
                 display_name=row["display_name"], external_code=row["external_code"],
                 source=SOURCE, inputs_json=row["inputs"], import_fingerprint=row["fingerprint"], input_revision=1,
+                import_id=job.id, imported_by=current.id,
             ))
             if case_id is None:
                 errors.append(issue(row["row"], "external_code" if row["external_code"] else "display_name",

@@ -104,6 +104,24 @@ def test_comparison_uses_one_artifact_or_rescores_both(active_client, monkeypatc
         assert result["difference"] == pytest.approx(result["scenario_probability"] - result["baseline_probability"])
 
 
+def test_batch_isolates_invalid_items_and_locks_artifact(active_client, monkeypatch):
+    from app import main
+
+    client, sample = active_client
+    monkeypatch.setattr(main, "get_settings", lambda: type("Settings", (), {"ml_training_token": "test-token"})())
+    headers = {"X-ML-Training-Token": "test-token"}
+    info = client.get("/model/info").json()
+    body = {"model_version": info["version"], "model_checksum": info["pipeline_sha256"],
+            "threshold": info["classification_threshold"], "rows": [sample, {"invalid": True}, sample]}
+    response = client.post("/predict/batch", headers=headers, json=body)
+    assert response.status_code == 200, response.text
+    first, invalid, last = response.json()["rows"]
+    assert first == last and first["result"]["explanation"]["status"] == "available"
+    assert invalid["error"]
+    assert client.post("/predict/batch", headers=headers, json={**body, "model_checksum": "a" * 64}).status_code == 409
+    assert client.post("/predict/batch", headers=headers, json={**body, "model_version": "missing"}).status_code == 409
+
+
 def test_full_training_orchestration_locks_before_test_and_never_activates(tmp_path, monkeypatch):
     # Small fixture. Stub CV to avoid duplicate model comparisons; fit a real LR Pipeline.
     frame = train.make_smoke_frame(150)

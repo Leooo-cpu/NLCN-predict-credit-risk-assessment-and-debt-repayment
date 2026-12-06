@@ -10,6 +10,14 @@ Backend lưu `explanation` trong `response_json` cùng snapshot đầu vào, ng�
 
 `POST /api/credit-cases/{case_id}/predictions/{prediction_id}/simulation` nhận `AMT_CREDIT`, `AMT_ANNUITY` (có thể null) và `NAME_CONTRACT_TYPE`. Backend xác nhận kết quả thuộc hồ sơ và lấy dữ liệu gốc từ snapshot. ML Service chấm hai đầu vào bằng cùng pipeline và ngưỡng, trả xác suất trước/sau, chênh lệch và thông tin mô hình. Nếu thiếu artifact phiên bản gốc, cả hai được chấm bằng phiên bản hiện hành và `fallback_used=true`. Hai API đều yêu cầu xác thực tương ứng. Không ghi mô phỏng vào hồ sơ hoặc lịch sử.
 
+## Đánh giá hàng loạt
+
+- `POST /api/credit-batches/preview` đếm hồ sơ trong một phạm vi: `{mode:"cases",case_ids:[...]}`, `{mode:"filter",q,predicted}` hoặc `{mode:"import",import_id}`.
+- `POST /api/credit-batches` nhận `selection`, `expected_total` và UUID `request_key`. Gửi lại cùng nội dung và UUID trả cùng tác vụ. Backend chụp snapshot của các hồ sơ khi tạo tác vụ và khóa phiên bản, checksum, ngưỡng F2.
+- `GET /api/credit-batches`, `GET /api/credit-batches/{id}` trả lịch sử hoặc chi tiết hồ sơ lỗi theo trang. Cán bộ xem tác vụ của mình, quản trị viên xem toàn bộ.
+- `GET /api/credit-batches/imports` liệt kê các lần nhập có hồ sơ liên kết. `POST /api/credit-batches/{id}/retry` nhận `expected_total`, `request_key` và tạo tác vụ mới cho các hồ sơ lỗi bằng đầu vào và mô hình hiện hành.
+- `POST /predict/batch` là API nội bộ có token. Worker gửi mỗi lần tối đa tám hồ sơ. ML Service từ chối dùng phiên bản hay ngưỡng khác khi artifact đã khóa không hợp lệ. Hồ sơ sửa giữa lúc xử lý được báo lỗi để chạy lại. Các hồ sơ thành công được lưu vào lịch sử dự đoán.
+
 ## Luồng khách hàng hiện tại
 
 Giao diện chính dùng `/api/credit-cases`: danh sách/chi tiết hồ sơ Home Credit, cập nhật

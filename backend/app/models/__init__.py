@@ -6,6 +6,7 @@ from app.models.model_registry import ModelRegistry
 from app.models.user import User
 from app.models.credit_case import CreditCase, CreditPrediction
 from app.models.credit_case_import import CreditCaseImport
+from app.models.credit_batch import CreditBatch, CreditBatchItem
 
 __all__ = [
     "AuditLog",
@@ -17,4 +18,6 @@ __all__ = [
     "CreditCase",
     "CreditPrediction",
     "CreditCaseImport",
+    "CreditBatch",
+    "CreditBatchItem",
 ]

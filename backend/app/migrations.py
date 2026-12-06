@@ -34,10 +34,20 @@ def _case_import_columns(connection, _postgres):
     connection.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_credit_cases_import_fingerprint ON credit_cases (import_fingerprint)"))
 
 
+def _batch_tables(connection, _postgres):
+    columns = {column["name"] for column in inspect(connection).get_columns("credit_cases")}
+    if "import_id" not in columns:
+        connection.execute(text("ALTER TABLE credit_cases ADD COLUMN import_id VARCHAR(32)"))
+    if "imported_by" not in columns:
+        connection.execute(text("ALTER TABLE credit_cases ADD COLUMN imported_by INTEGER"))
+    connection.execute(text("CREATE INDEX IF NOT EXISTS ix_credit_cases_import_id ON credit_cases (import_id)"))
+
+
 def apply_migrations(engine) -> None:
     migrations = (
         ("20261108_two_active_roles", _two_active_roles),
         ("20261203_credit_case_excel_import", _case_import_columns),
+        ("20261206_credit_batch", _batch_tables),
     )
     with engine.begin() as connection:
         postgres = connection.dialect.name == "postgresql"
