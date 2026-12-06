@@ -50,6 +50,8 @@ Clone repository một lần. Tại thư mục gốc, chạy `./update-project.p
 
 Local cần Python 3.11+, Node.js 20+, npm và Git. Script dùng lại `.venv` hoặc `ml-service/.venv`; nếu chưa có sẽ tạo `.venv`. Có thể chỉ định môi trường sẵn có bằng `-Python`. Chế độ tự động ưu tiên Local đang chạy và nhận ra stack Docker đang chạy trong cùng dự án Compose. Docker cần Docker Desktop và Compose v2.
 
+Nếu môi trường ảo nằm trong thư mục ML Service, chạy từ thư mục gốc với `.\start-local.ps1 -Python ".\ml-service\.venv\Scripts\python.exe"`. Cả hai script hiểu đường dẫn tương đối theo vị trí PowerShell khi gọi lệnh, hoặc nhận đường dẫn tuyệt đối. Khi startup lỗi, xem tệp `*.err.log` của dịch vụ tương ứng trong `reports/nlcn-local-runtime`.
+
 Mỗi thành viên tự tải `application_train.csv` và `HomeCredit_columns_description.csv` từ [Kaggle Home Credit Default Risk](https://www.kaggle.com/competitions/home-credit-default-risk/data), đặt trong thư mục `home-credit-default-risk` ngang cấp repo hoặc đặt `HOME_CREDIT_DATA_DIR` đến thư mục riêng. Nếu đã có artifact hợp lệ, script vẫn khởi chạy dự đoán khi thiếu dataset. Lần đầu, dùng `-TrainModel` với dataset hợp lệ hoặc CLI bên dưới để huấn luyện và xác minh một phiên bản mới.
 
 Local dùng database tại `DATABASE_URL` của tiến trình hoặc `backend/.env`, mặc định là `backend/credit_risk_demo.db`. Artifact Local ở `ml-service/artifacts` hoặc `ARTIFACT_DIR`. Docker dùng volume hiện có của cùng dự án Compose. Bản sao trước migration phân quyền nằm trong `reports/nlcn-updater/backups`. Khi PostgreSQL cần sao lưu, `pg_dump` phải có sẵn và tài khoản kết nối phải có quyền đọc dữ liệu.

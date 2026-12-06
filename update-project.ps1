@@ -10,6 +10,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $projectRoot = $PSScriptRoot
+$invocationDirectory = (Get-Location).ProviderPath
 . (Join-Path $projectRoot 'scripts/local-runtime.ps1')
 $stateDir = Join-Path $projectRoot 'reports/nlcn-updater'
 $preflight = Join-Path $projectRoot 'scripts/update_preflight.py'
@@ -33,14 +34,14 @@ function Show-Step([int]$Number, [string]$Message) {
 }
 
 function Get-CurrentBranch {
-    $name = & git symbolic-ref --quiet --short HEAD
+    $name = & $git symbolic-ref --quiet --short HEAD
     if ($LASTEXITCODE -eq 0) { return $name }
     return ''
 }
 
 function Update-Checkout([string]$Branch, [bool]$Dirty) {
     if ($SkipUpdate) { Write-Host '[BỎ QUA] Đã chọn cập nhật ngoại tuyến.'; return }
-    & git fetch --no-tags origin 'refs/heads/main:refs/remotes/origin/main'
+    & $git fetch --no-tags origin 'refs/heads/main:refs/remotes/origin/main'
     if ($LASTEXITCODE -ne 0) {
         Write-Warning 'Không đọc được origin/main. Kiểm tra kết nối và quyền Git. Tiếp tục với mã nguồn hiện có.'
         return
@@ -53,42 +54,33 @@ function Update-Checkout([string]$Branch, [bool]$Dirty) {
         Write-Warning 'Có thay đổi chưa commit. Giữ mã nguồn hiện tại. Khi sẵn sàng, lưu thay đổi rồi chạy lại.'
         return
     }
-    $counts = (& git rev-list --left-right --count 'HEAD...refs/remotes/origin/main') -split '\s+'
+    $counts = (& $git rev-list --left-right --count 'HEAD...refs/remotes/origin/main') -split '\s+'
     if ($LASTEXITCODE -ne 0) { throw 'Không thể so sánh nhánh hiện tại với origin/main.' }
     if ([int]$counts[0] -gt 0) {
         Write-Warning 'main có commit cục bộ. Xem git log --left-right HEAD...origin/main trước khi đồng bộ.'
         return
     }
     if ([int]$counts[1] -eq 0) { Write-Host '[OK] main đã cập nhật.'; return }
-    if ((Get-CurrentBranch) -ne 'main' -or (git status --porcelain)) {
+    if ((Get-CurrentBranch) -ne 'main' -or (& $git status --porcelain)) {
         throw 'Nhánh hoặc working tree đã thay đổi trong lúc kiểm tra. Chạy lại sau khi ổn định trạng thái Git.'
     }
-    Invoke-Checked 'git' @('pull', '--ff-only', '--no-rebase', 'origin', 'main') 'Không thể cập nhật fast-forward. Kiểm tra git status và lịch sử origin/main.'
+    Invoke-Checked $git @('pull', '--ff-only', '--no-rebase', 'origin', 'main') 'Không thể cập nhật fast-forward. Kiểm tra git status và lịch sử origin/main.'
 }
 
 function Get-LocalPython {
-    if ($Python) {
-        $candidate = (Get-Command $Python -CommandType Application -ErrorAction Stop).Source
-    } else {
-        $candidate = @('.venv/Scripts/python.exe', 'ml-service/.venv/Scripts/python.exe') |
-            ForEach-Object { Join-Path $projectRoot $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
-            Select-Object -First 1
-    }
-    if ($candidate) {
-        Invoke-Checked $candidate @('-c', 'import sys; sys.exit(sys.version_info < (3, 11))') 'Python trong môi trường hiện có không chạy được hoặc cũ hơn 3.11. Sửa môi trường này hoặc chọn -Python.'
-        return $candidate
-    }
-    if ((Test-Path -LiteralPath '.venv') -or (Test-Path -LiteralPath 'ml-service/.venv')) {
+    $candidate = Resolve-LocalPython $Python $projectRoot $invocationDirectory
+    if ($candidate) { return $candidate }
+    if (Get-LocalVenvDirectories $projectRoot | Where-Object { Test-Path -LiteralPath $_ }) {
         throw 'Môi trường ảo hiện có thiếu chương trình Python. Sửa môi trường đó hoặc chọn -Python.'
     }
-    $launcher = Get-Command py.exe -ErrorAction SilentlyContinue
+    $launcher = Find-LocalExecutable @('py.exe')
     $pythonOptions = @()
     if ($launcher) { $pythonOptions = @('-3') }
-    else { $launcher = Get-Command python.exe -ErrorAction SilentlyContinue }
+    else { $launcher = Find-LocalExecutable @('python.exe', 'python') }
     if (-not $launcher) { throw 'Cần cài Python 3.11 trở lên và thêm vào PATH.' }
-    Invoke-Checked $launcher.Source ($pythonOptions + @('-c', 'import sys; sys.exit(sys.version_info < (3, 11))')) 'Cần Python 3.11 trở lên.'
-    Invoke-Checked $launcher.Source ($pythonOptions + @('-m', 'venv', '.venv')) 'Không tạo được môi trường Python. Kiểm tra quyền ghi và gói venv.'
-    return (Join-Path $projectRoot '.venv/Scripts/python.exe')
+    Invoke-Checked $launcher ($pythonOptions + @('-c', 'import sys; sys.exit(sys.version_info < (3, 11))')) 'Cần Python 3.11 trở lên.'
+    Invoke-Checked $launcher ($pythonOptions + @('-m', 'venv', '.venv')) 'Không tạo được môi trường Python. Kiểm tra quyền ghi và gói venv.'
+    return (Resolve-LocalPython '' $projectRoot $invocationDirectory)
 }
 
 function Update-LocalDependencies([string]$Interpreter, [string]$Npm) {
@@ -142,7 +134,7 @@ function Invoke-Preflight([string]$Service, [string[]]$Arguments) {
     if ($Mode -eq 'Docker') {
         $mount = "${preflight}:/tmp/nlcn-update-preflight.py:ro"
         $backupMount = "${stateDir}:/nlcn-updater"
-        & $docker.Source @compose run --rm --no-deps -T -v $mount -v $backupMount $Service python -X utf8 /tmp/nlcn-update-preflight.py @Arguments
+        & $docker @compose run --rm --no-deps -T -v $mount -v $backupMount $Service python -X utf8 /tmp/nlcn-update-preflight.py @Arguments
     } else {
         Push-Location (Join-Path $projectRoot $Service)
         try { & $interpreter -X utf8 $preflight @Arguments }
@@ -155,8 +147,8 @@ function Train-NewModel {
     $version = 'home-credit-nlcn-' + [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffffffZ')
     Write-Host "Đang huấn luyện phiên bản $version."
     if ($Mode -eq 'Docker') {
-        Invoke-Checked $docker.Source ($compose + @('run','--rm','--no-deps','-T','ml-service','python','-m','training.train','--mode','train','--version',$version)) 'Huấn luyện thất bại. Kiểm tra dataset và nhật ký.' | Out-Null
-        Invoke-Checked $docker.Source ($compose + @('run','--rm','--no-deps','-T','ml-service','python','-m','training.activate','--version',$version)) 'Phiên bản mới chưa vượt qua bước xác minh hoặc kích hoạt.' | Out-Null
+        Invoke-Checked $docker ($compose + @('run','--rm','--no-deps','-T','ml-service','python','-m','training.train','--mode','train','--version',$version)) 'Huấn luyện thất bại. Kiểm tra dataset và nhật ký.' | Out-Null
+        Invoke-Checked $docker ($compose + @('run','--rm','--no-deps','-T','ml-service','python','-m','training.activate','--version',$version)) 'Phiên bản mới chưa vượt qua bước xác minh hoặc kích hoạt.' | Out-Null
     } else {
         Push-Location (Join-Path $projectRoot 'ml-service')
         try {
@@ -169,7 +161,7 @@ function Train-NewModel {
 }
 
 function Get-ComposeUrl([string]$Service, [string]$Port) {
-    $binding = & $docker.Source @compose port $Service $Port
+    $binding = & $docker @compose port $Service $Port
     if ($LASTEXITCODE -ne 0 -or "$binding" -notmatch ':(\d+)$') { throw "Không tìm thấy cổng công bố của $Service." }
     return "http://127.0.0.1:$($Matches[1])"
 }
@@ -177,10 +169,11 @@ function Get-ComposeUrl([string]$Service, [string]$Port) {
 Push-Location $projectRoot
 try {
     if ($TrainModel -and $CheckOnly) { throw 'Chọn -TrainModel để huấn luyện hoặc -CheckOnly để chỉ kiểm tra.' }
-    $null = Get-Command git -CommandType Application
+    $git = Find-LocalExecutable @('git.exe', 'git')
+    if (-not $git) { throw 'Không tìm thấy Git trên PATH.' }
     Show-Step 1 'Kiểm tra Git'
     $branch = Get-CurrentBranch
-    $status = & git status --porcelain
+    $status = & $git status --porcelain
     if ($LASTEXITCODE -ne 0) { throw 'Mở Terminal trong repository NLCN rồi chạy lại.' }
     Write-Host "Nhánh: $(if ($branch) { $branch } else { 'HEAD tách rời' })."
     if ($status) { Write-Warning 'Working tree có thay đổi cục bộ.' }
@@ -190,13 +183,13 @@ try {
 
     Show-Step 2 'Cập nhật mã nguồn'
     Update-Checkout $branch ([bool]$status)
-    $sourceRevision = & git rev-parse HEAD
+    $sourceRevision = & $git rev-parse HEAD
     $sourceStamp = Join-Path $stateDir 'local-revision.txt'
-    $docker = Get-Command docker -CommandType Application -ErrorAction SilentlyContinue
+    $docker = Find-LocalExecutable @('docker.exe', 'docker')
     $localRecord = Get-LocalState 'backend'
     $localRunning = $localRecord -and (Get-LocalProcess $localRecord)
     if ($Mode -eq 'Auto') {
-        $containers = if ($docker -and -not $localRunning) { & $docker.Source compose ps --status running -q 2>$null }
+        $containers = if ($docker -and -not $localRunning) { & $docker compose ps --status running -q 2>$null }
         $Mode = if ($containers) { 'Docker' } else { 'Local' }
     }
     $dataDirectory = if ($env:HOME_CREDIT_DATA_DIR) { [IO.Path]::GetFullPath($env:HOME_CREDIT_DATA_DIR) }
@@ -207,14 +200,14 @@ try {
     Show-Step 3 "Kiểm tra môi trường ($Mode)"
     if ($Mode -eq 'Docker') {
         if (-not $docker) { throw 'Chưa tìm thấy Docker. Khởi động Docker Desktop hoặc dùng -Mode Local.' }
-        Invoke-Checked $docker.Source @('compose','version') 'Cần Docker Compose v2.'
-        & $docker.Source info --format '{{.ServerVersion}}'
+        Invoke-Checked $docker @('compose','version') 'Cần Docker Compose v2.'
+        & $docker info --format '{{.ServerVersion}}'
         if ($LASTEXITCODE -ne 0) { throw 'Docker chưa sẵn sàng. Khởi động Docker Desktop rồi chạy lại.' }
         $compose = @('compose','-f','docker-compose.yml')
         if (Test-Path -LiteralPath $dataDirectory -PathType Container) {
             $compose += @('-f','docker-compose.home-credit.yml')
         }
-        $configText = & $docker.Source @compose config --format json
+        $configText = & $docker @compose config --format json
         if ($LASTEXITCODE -ne 0) { throw 'Kiểm tra cấu hình Docker Compose và tệp .env.' }
         $config = ($configText -join [Environment]::NewLine) | ConvertFrom-Json
         if (-not $config.services.'ml-service'.environment.ML_TRAINING_TOKEN) {
@@ -229,8 +222,9 @@ try {
         }
     } else {
         $interpreter = Get-LocalPython
-        $node = (Get-Command node.exe -CommandType Application).Source
-        $npm = (Get-Command npm.cmd -CommandType Application).Source
+        $node = Find-LocalExecutable @('node.exe', 'node')
+        $npm = Find-LocalExecutable @('npm.cmd', 'npm.exe', 'npm')
+        if (-not $node -or -not $npm) { throw 'Không tìm thấy Node.js hoặc npm trên PATH.' }
         Invoke-Checked $node @('-e', "if (+process.versions.node.split('.')[0] < 20) process.exit(1)") 'Cần Node.js 20 trở lên.'
         if (-not $env:ARTIFACT_DIR) { Set-UpdateVariable 'ARTIFACT_DIR' (Join-Path $projectRoot 'ml-service/artifacts') }
         else { Set-UpdateVariable 'ARTIFACT_DIR' ([IO.Path]::GetFullPath($env:ARTIFACT_DIR)) }
@@ -238,7 +232,7 @@ try {
 
     Show-Step 4 'Cập nhật thư viện'
     if ($Mode -eq 'Docker') {
-        Invoke-Checked $docker.Source ($compose + @('build','ml-service','backend','frontend')) 'Docker build thất bại. Kiểm tra daemon và kết nối tải image hoặc dependency.'
+        Invoke-Checked $docker ($compose + @('build','ml-service','backend','frontend')) 'Docker build thất bại. Kiểm tra daemon và kết nối tải image hoặc dependency.'
     } else {
         $dependenciesChanged = Update-LocalDependencies $interpreter $npm
     }
@@ -259,7 +253,7 @@ try {
     if ($Mode -eq 'Docker') {
         if ($CheckOnly) { Write-Host '[BỎ QUA] Không khởi động database Docker ở chế độ chỉ kiểm tra.' }
         else {
-            Invoke-Checked $docker.Source ($compose + @('up','-d','--wait','--wait-timeout','120','postgres')) 'PostgreSQL Docker chưa sẵn sàng.'
+            Invoke-Checked $docker ($compose + @('up','-d','--wait','--wait-timeout','120','postgres')) 'PostgreSQL Docker chưa sẵn sàng.'
             Invoke-Preflight 'backend' @('database','--apply','--backup-dir','/nlcn-updater/backups')
             if ($preflightCode -ne 0) { throw 'Database Docker chưa sẵn sàng.' }
         }
@@ -275,7 +269,7 @@ try {
     if ($CheckOnly) {
         Write-Host '[BỎ QUA] Chế độ chỉ kiểm tra.'
     } elseif ($Mode -eq 'Docker') {
-        Invoke-Checked $docker.Source ($compose + @('up','-d','--no-build','--wait','--wait-timeout','240')) 'Stack Docker chưa sẵn sàng. Kiểm tra docker compose ps và logs.'
+        Invoke-Checked $docker ($compose + @('up','-d','--no-build','--wait','--wait-timeout','240')) 'Stack Docker chưa sẵn sàng. Kiểm tra docker compose ps và logs.'
         $frontendUrl = Get-ComposeUrl 'frontend' '80'
         $backendUrl = Get-ComposeUrl 'backend' '8000'
         $mlUrl = Get-ComposeUrl 'ml-service' '8001'
