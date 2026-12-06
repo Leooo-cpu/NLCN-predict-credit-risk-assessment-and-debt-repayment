@@ -70,3 +70,10 @@ class PredictResponse(BaseModel):
 class TrainingRequest(BaseModel):
     requested_by: int
     requester_name: str = Field(min_length=1, max_length=255)
+
+
+class SimulationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    model_version: str = Field(min_length=1, max_length=64)
+    baseline: PredictRequest
+    scenario: PredictRequest

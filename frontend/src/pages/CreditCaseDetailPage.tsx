@@ -117,6 +117,7 @@ export function CreditCaseDetailPage({
         (selected ? (
           <CaseResultTabs
             key={`${selected.id}-${focusRequest}`}
+            simulate={canWrite}
             prediction={selected}
             revision={record.input_revision}
             focusResult={focusResult}

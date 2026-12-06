@@ -41,6 +41,17 @@ def deployment_state(root):
     return {"active_version": active.get("version"), "deployments": releases}
 
 
+def deployed_identity(root, version):
+    state = root / "deployment_state.sqlite3"
+    if not state.is_file():
+        return None
+    with closing(sqlite3.connect(state.resolve().as_uri() + "?mode=ro", uri=True, timeout=10)) as db:
+        return db.execute(
+            "SELECT number, algorithm, threshold, checksum FROM deployments WHERE version=?",
+            (version,),
+        ).fetchone()
+
+
 def artifact_directory(root, version):
     parent = root.resolve() / "versions"
     directory = (parent / version).resolve()

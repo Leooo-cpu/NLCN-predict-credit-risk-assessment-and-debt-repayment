@@ -102,6 +102,10 @@ Training dùng phân tầng 80/20 với seed 42. Ba mô hình được so bằng
 
 Sau khi dự đoán, mở **Giải thích AI (SHAP)** trong kết quả đánh giá hoặc lịch sử. Biểu đồ phân tích xác suất gặp khó khăn thanh toán của pipeline đang phục vụ, bao gồm hiệu chỉnh nếu áp dụng. Các đóng góp tính bằng điểm phần trăm so với xác suất tham chiếu. Phiên bản mới dùng tối đa 32 dòng Training và phiên bản trước dùng dòng Training mẫu nếu artifact còn lưu. Giải thích gắn với snapshot của từng kết quả đã lưu. Xem [hợp đồng giải thích](docs/api.md#giải-thích-shap).
 
+### Mô phỏng phương án vay
+
+Tại **Đánh giá rủi ro**, chọn kết quả đã lưu và mở **Mô phỏng phương án vay**. Điều chỉnh số tiền vay, số tiền trả theo kỳ và loại hợp đồng. Có thể thêm, so sánh, xóa nhiều phương án trong lượt xem. Dùng **Khôi phục thông tin ban đầu** để nạp lại mẫu từ kết quả đã lưu. Hệ thống chấm cả hai phương án bằng cùng một artifact NLCN và báo khi phải dùng phiên bản đang phục vụ thay cho phiên bản cũ.
+
 ## Kiểm thử
 
 ```powershell

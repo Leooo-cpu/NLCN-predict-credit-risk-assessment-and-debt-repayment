@@ -6,6 +6,10 @@
 
 Backend lưu `explanation` trong `response_json` cùng snapshot đầu vào, ngưỡng và phiên bản mô hình. Kết quả cũ giữ nguyên. Trạng thái `unavailable` cho biết thiếu tham chiếu hoặc không thể tính trong lượt dự đoán. Phản hồi `shap_explanation` cũ vẫn có dạng danh sách để tương thích.
 
+## Mô phỏng phương án vay
+
+`POST /api/credit-cases/{case_id}/predictions/{prediction_id}/simulation` nhận `AMT_CREDIT`, `AMT_ANNUITY` (có thể null) và `NAME_CONTRACT_TYPE`. Backend xác nhận kết quả thuộc hồ sơ và lấy dữ liệu gốc từ snapshot. ML Service chấm hai đầu vào bằng cùng pipeline và ngưỡng, trả xác suất trước/sau, chênh lệch và thông tin mô hình. Nếu thiếu artifact phiên bản gốc, cả hai được chấm bằng phiên bản hiện hành và `fallback_used=true`. Hai API đều yêu cầu xác thực tương ứng. Không ghi mô phỏng vào hồ sơ hoặc lịch sử.
+
 ## Luồng khách hàng hiện tại
 
 Giao diện chính dùng `/api/credit-cases`: danh sách/chi tiết hồ sơ Home Credit, cập nhật

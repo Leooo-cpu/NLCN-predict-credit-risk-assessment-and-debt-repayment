@@ -33,5 +33,21 @@ async (page) => {
   await page.reload();
   await page.getByRole("tab", { name: "Giải thích AI (SHAP)" }).click();
   await explanation.getByText(/Xác suất tham chiếu/).waitFor();
-  return { shap: "six real contributions persisted after reload", viewport: 390 };
+  await page.getByRole("tab", { name: "Mô phỏng phương án vay" }).click();
+  const simulation = page.getByRole("region", { name: "Mô phỏng phương án vay", exact: true });
+  const amount = simulation.getByLabel("Số tiền vay", { exact: true });
+  await amount.fill(String(inputs.AMT_CREDIT * 1.2));
+  await simulation.getByRole("button", { name: "Thêm kịch bản mô phỏng" }).click();
+  await simulation.getByRole("button", { name: "Xóa kịch bản" }).waitFor();
+  await simulation.getByRole("button", { name: "Khôi phục thông tin ban đầu" }).click();
+  if (await amount.inputValue() !== String(inputs.AMT_CREDIT)) throw new Error("Original loan amount was not restored");
+  await simulation.getByRole("button", { name: "Thêm kịch bản mô phỏng" }).click();
+  await simulation.getByRole("button", { name: "Xóa kịch bản" }).nth(1).waitFor();
+  await simulation.getByRole("button", { name: "Xóa kịch bản" }).first().click();
+  if (await simulation.getByRole("button", { name: "Xóa kịch bản" }).count() !== 1) throw new Error("Scenario not deleted");
+  const history = await json(await page.request.get(`${backend}/api/credit-cases/${record.id}/predictions`, { headers }));
+  if (history.length !== 1 || history[0].inputs_snapshot.AMT_CREDIT !== inputs.AMT_CREDIT) {
+    throw new Error("Official history changed during simulation");
+  }
+  return { shap: "six real contributions persisted after reload", simulation: "real scenario compare, reset and delete", viewport: 390 };
 }

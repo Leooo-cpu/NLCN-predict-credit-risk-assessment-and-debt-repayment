@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -58,3 +59,10 @@ class CreditCaseUpdate(BaseModel):
 class CreditCaseScore(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: int = Field(ge=1)
+
+
+class CreditCaseSimulation(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+    AMT_CREDIT: float = Field(gt=0)
+    AMT_ANNUITY: float | None = Field(gt=0)
+    NAME_CONTRACT_TYPE: Literal["Cash loans", "Revolving loans", "XNA", "XAP", "Unknown"]

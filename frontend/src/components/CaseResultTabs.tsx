@@ -2,17 +2,19 @@ import { useId, useState } from "react";
 import type { CasePrediction } from "../creditTypes";
 import { CasePredictionCard } from "./CasePredictionCard";
 import { CaseShapChart } from "./CaseShapChart";
-
-const labels = ["Kết quả dự đoán", "Giải thích AI (SHAP)"];
+import { CaseSimulation } from "./CaseSimulation";
 
 export function CaseResultTabs(props: {
   prediction: CasePrediction;
   revision?: number;
   focusResult?: boolean;
   focusRequest?: number;
+  simulate?: boolean;
 }) {
   const id = useId();
   const [active, setActive] = useState(0);
+  const labels = ["Kết quả dự đoán", "Giải thích AI (SHAP)"];
+  if (props.simulate) labels.push("Mô phỏng phương án vay");
   return (
     <div className="space-y-3">
       <div className="actions" role="tablist" aria-label="Thông tin lượt đánh giá">
@@ -46,9 +48,9 @@ export function CaseResultTabs(props: {
       </div>
       {labels.map((label, index) => (
         <div key={label} id={`${id}-panel-${index}`} role="tabpanel" aria-labelledby={`${id}-tab-${index}`} hidden={index !== active}>
-          {index === 0
-            ? <CasePredictionCard {...props} />
-            : index === active && <CaseShapChart prediction={props.prediction} />}
+          {index === 0 && <CasePredictionCard {...props} />}
+          {index === 1 && <CaseShapChart prediction={props.prediction} />}
+          {index === 2 && <CaseSimulation prediction={props.prediction} />}
         </div>
       ))}
     </div>

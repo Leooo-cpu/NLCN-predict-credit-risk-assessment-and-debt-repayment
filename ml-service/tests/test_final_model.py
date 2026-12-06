@@ -82,6 +82,28 @@ def test_model_bundle_refuses_incompatible_or_tampered_metadata(tmp_path):
         scoring.load_bundle(tmp_path)
 
 
+def test_comparison_uses_one_artifact_or_rescores_both(active_client, monkeypatch):
+    from app import main
+
+    client, sample = active_client
+    monkeypatch.setattr(main, "get_settings", lambda: type("Settings", (), {"ml_training_token": "test-token"})())
+    headers = {"X-ML-Training-Token": "test-token"}
+    scenario = {**sample, "AMT_CREDIT": sample["AMT_CREDIT"] * 1.2}
+    initial = client.post("/predict?include_explanation=false", json=sample).json()
+    modified = client.post("/predict?include_explanation=false", json=scenario).json()
+    body = {"model_version": initial["model_version"], "baseline": sample, "scenario": scenario}
+    assert client.post("/predict/comparison", json=body).status_code == 403
+    for version, fallback in [(initial["model_version"], False), ("unavailable-test-model", True)]:
+        response = client.post("/predict/comparison", json={**body, "model_version": version}, headers=headers)
+        assert response.status_code == 200, response.text
+        result = response.json()
+        assert result["model_version"] == initial["model_version"]
+        assert result["fallback_used"] is fallback
+        assert result["baseline_probability"] == initial["payment_difficulty_probability"]
+        assert result["scenario_probability"] == modified["payment_difficulty_probability"]
+        assert result["difference"] == pytest.approx(result["scenario_probability"] - result["baseline_probability"])
+
+
 def test_full_training_orchestration_locks_before_test_and_never_activates(tmp_path, monkeypatch):
     # Small fixture. Stub CV to avoid duplicate model comparisons; fit a real LR Pipeline.
     frame = train.make_smoke_frame(150)

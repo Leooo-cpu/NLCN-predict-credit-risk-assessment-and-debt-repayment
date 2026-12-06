@@ -10,7 +10,7 @@ import numpy as np
 
 from app.calibration import base_pipeline
 from app.config import get_settings
-from app.deployments import artifact_directory, read_manifest
+from app.deployments import artifact_directory, deployed_identity, read_manifest
 from app.home_credit_features import (
     CONTRACT_VERSION, DATASET, FEATURES, FEATURE_SPEC, TARGET_MEANING, frame_from_values,
 )
@@ -21,6 +21,10 @@ _METADATA: dict = {}
 _LOAD_LOCK = Lock()
 _CACHE_KEY = None
 ALGORITHMS = {"LogisticRegression", "RandomForest", "XGBoost"}
+
+
+class ModelArtifactUnavailable(Exception):
+    pass
 
 
 def load_bundle(directory: Path):
@@ -85,6 +89,26 @@ def _ensure_loaded():
 
 def request_to_frame(payload: PredictRequest):
     return frame_from_values(payload.model_dump())
+
+
+def serving_bundle(version=None):
+    active = _ensure_loaded()
+    if version is None or active[1]["version"] == version:
+        return active
+    root = Path(get_settings().artifact_dir).resolve()
+    identity = deployed_identity(root, version)
+    if identity is None:
+        raise ModelArtifactUnavailable(version)
+    number, algorithm, threshold, checksum = identity
+    try:
+        pipeline, info = load_bundle(artifact_directory(root, version))
+    except (OSError, ValueError, KeyError, ImportError) as exc:
+        raise ModelArtifactUnavailable(version) from exc
+    if (info["version"], info["algorithm"], info["classification_threshold"], info["pipeline_sha256"]) != (
+        version, algorithm, threshold, checksum,
+    ):
+        raise ModelArtifactUnavailable(version)
+    return pipeline, {**info, "deployment_number": number}
 
 
 def predict(payload: PredictRequest, *, include_explanation: bool = True) -> PredictResponse:

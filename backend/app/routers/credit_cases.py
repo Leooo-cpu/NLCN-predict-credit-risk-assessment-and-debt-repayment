@@ -10,7 +10,7 @@ from app.database import get_db
 from app.dependencies import require_roles
 from app.models.credit_case import CreditCase, CreditPrediction
 from app.schemas.common import Paginated
-from app.schemas.credit_case import CreditCaseCreate, CreditCasePublic, CreditCaseUpdate, CreditCaseScore, CreditPredictionPublic
+from app.schemas.credit_case import CreditCaseCreate, CreditCasePublic, CreditCaseUpdate, CreditCaseScore, CreditCaseSimulation, CreditPredictionPublic
 from app.services.audit import write_audit
 from app.services.ml_client import request_home_credit
 
@@ -156,3 +156,18 @@ def score_case(case_id: int, payload: CreditCaseScore, db: Session = Depends(get
 def case_history(case_id: int, db: Session = Depends(get_db), _=Depends(read)):
     get_case(db, case_id)
     return db.query(CreditPrediction).filter_by(case_id=case_id).order_by(CreditPrediction.id.desc()).all()
+
+
+@router.post("/{case_id}/predictions/{prediction_id}/simulation")
+def simulate_case(case_id: int, prediction_id: int, payload: CreditCaseSimulation,
+                  db: Session = Depends(get_db), _=Depends(write)):
+    prediction = db.query(CreditPrediction).filter_by(id=prediction_id, case_id=case_id).first()
+    if prediction is None:
+        raise NotFoundError("Không tìm thấy kết quả đánh giá của hồ sơ")
+    baseline = prediction.inputs_snapshot
+    scenario = payload.model_dump()
+    return request_home_credit("POST", "/predict/comparison", {
+        "model_version": prediction.model_version,
+        "baseline": baseline,
+        "scenario": {**baseline, **scenario},
+    }, training=True)

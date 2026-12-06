@@ -8,8 +8,11 @@ from pydantic import ValidationError
 from app import training_jobs
 from app.config import get_settings
 from app.deployments import deployment_state
-from app.schemas import PredictRequest, PredictResponse, TrainingRequest
-from app.scoring import metadata, predict, input_contract, sample_request, evaluation_curves
+from app.schemas import PredictRequest, PredictResponse, SimulationRequest, TrainingRequest
+from app.scoring import (
+    ModelArtifactUnavailable, evaluation_curves, input_contract, metadata, predict,
+    predict_bundle, sample_request, serving_bundle,
+)
 
 settings = get_settings()
 
@@ -119,6 +122,28 @@ def predict_endpoint(payload: PredictRequest, include_explanation: bool = True):
 def validate_inputs(payload: PredictRequest):
     from app.home_credit_features import CONTRACT_VERSION
     return {"inputs": payload.model_dump(), "contract_version": CONTRACT_VERSION}
+
+
+@app.post("/predict/comparison", dependencies=training_guard)
+def compare_predictions(payload: SimulationRequest):
+    try:
+        pipeline, info = serving_bundle(payload.model_version)
+        fallback = False
+    except ModelArtifactUnavailable:
+        pipeline, info = serving_bundle()
+        fallback = True
+    baseline = predict_bundle(payload.baseline, pipeline, info)
+    scenario = predict_bundle(payload.scenario, pipeline, info)
+    return {
+        "model_version": info["version"],
+        "deployment_number": info.get("deployment_number"),
+        "algorithm": info["algorithm"],
+        "classification_threshold": info["classification_threshold"],
+        "baseline_probability": baseline.payment_difficulty_probability,
+        "scenario_probability": scenario.payment_difficulty_probability,
+        "difference": scenario.payment_difficulty_probability - baseline.payment_difficulty_probability,
+        "fallback_used": fallback,
+    }
 
 
 @app.post("/validate/batch")
