@@ -1,5 +1,6 @@
 import { isAxiosError } from "axios";
 import { useCallback, useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, Legend, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api, errorMessage } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
@@ -8,6 +9,7 @@ import { DataTable, EmptyState, ErrorState, PageHeader } from "../components/UI"
 import { useReadRequest } from "../hooks/useReadRequest";
 import type { ServingModel, ThresholdMetrics } from "../types";
 import { TrainingPanel } from "../components/TrainingPanel";
+import { DataDriftPanel } from "../components/DataDriftPanel";
 import { modelLabels, modelVersionLabel } from "../utils/creditLabels";
 import { formatNumber } from "../utils/format";
 
@@ -138,6 +140,8 @@ function formatNumberTick(value: number) {
 
 export function ModelsPage() {
   const { user } = useAuth();
+  const [search] = useSearchParams();
+  const monitoring = user?.role === "ADMIN" && search.get("tab") === "drift";
   const { data, loading, error, run } = useReadRequest<{
     current: ServingModel | null; models: Deployment[]; curves: Curves | null;
   }>();
@@ -163,7 +167,7 @@ export function ModelsPage() {
     };
   }), [run]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (!monitoring) void load(); }, [load, monitoring]);
 
   async function activate() {
     if (!activation) return;
@@ -192,6 +196,11 @@ export function ModelsPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Thông tin mô hình" description="Logistic Regression, Random Forest và XGBoost. Xem kết quả kiểm định chéo và các ngưỡng phân loại." />
+      {user?.role === "ADMIN" && <nav className="actions" aria-label="Các mục quản lý mô hình">
+        <Link className={monitoring ? "btn-secondary" : "btn-primary"} to="/models" aria-current={!monitoring ? "page" : undefined}>Kết quả mô hình</Link>
+        <Link className={monitoring ? "btn-primary" : "btn-secondary"} to="/models?tab=drift" aria-current={monitoring ? "page" : undefined}>Giám sát dữ liệu</Link>
+      </nav>}
+      {monitoring ? <DataDriftPanel /> : <>
       {user?.role === "ADMIN" && <TrainingPanel onActivated={load} onBusy={setBusy} />}
       {loading ? <Loading label="Đang tải thông tin mô hình…" /> : error ? <ErrorState message={error} retry={load} /> : (
         <>
@@ -306,6 +315,7 @@ export function ModelsPage() {
           </section>
         </>
       )}
+      </>}
     </div>
   );
 }

@@ -24,6 +24,13 @@ Backend lưu `explanation` trong `response_json` cùng snapshot đầu vào, ng�
 - `POST /api/credit-reports/excel` nhận một phạm vi gồm `{mode:"predictions",prediction_ids:[...]}`, `{mode:"filter",q}`, `{mode:"case",case_id}` hoặc `{mode:"batch",batch_id}`. Tác vụ chỉ xuất các kết quả thành công mà người dùng có quyền xem. Tệp dùng ngày giờ Việt Nam, xác suất dạng số và cột văn bản dưới dạng chuỗi Excel.
 - Cả hai endpoint yêu cầu ADMIN hoặc OFFICER, ghi audit khi tạo tệp thành công và sử dụng snapshot đã lưu. PDF dùng ReportLab, Excel dùng [XlsxWriter ở chế độ bộ nhớ giới hạn](https://xlsxwriter.readthedocs.io/working_with_memory.html).
 
+## Giám sát dữ liệu
+
+- `GET /api/data-drift` trả phiên bản đang phục vụ, mức PSI, cỡ mẫu tối thiểu, lịch và kết quả gần nhất cho phiên bản đó.
+- `POST /api/data-drift/runs` nhận `window_days` từ 1 đến 365 và lưu kết quả của một lượt kiểm tra. `GET /api/data-drift/runs?alerts_only=&page=&page_size=` tra cứu lịch sử. `GET /api/data-drift/runs/{id}` lấy kết quả đã lưu, gồm phân phối mỗi đặc trưng nếu có tham chiếu.
+- `PUT /api/data-drift/schedule` nhận `window_days` và `interval_hours` từ 1 đến 720 hoặc null để tắt lịch. Các API tại `/api/data-drift` chỉ cấp cho ADMIN. ML Service trả tham chiếu phiên bản đang phục vụ tại `GET /model/drift-reference`, có xác thực bằng token nội bộ.
+- `POST /api/credit-cases` và `POST /api/credit-cases/imports/preview` nhận thêm `data_origin` với các giá trị `real`, `dataset`, `sample` và `unverified` (mặc định). Nguồn được lưu theo hồ sơ và không thuộc đầu vào của mô hình.
+
 ## Luồng khách hàng hiện tại
 
 Giao diện chính dùng `/api/credit-cases`: danh sách/chi tiết hồ sơ Home Credit, cập nhật

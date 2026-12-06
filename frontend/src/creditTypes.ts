@@ -1,4 +1,6 @@
 export type CreditInputs = Record<string, string | number | null>;
+export type DataOrigin = "unverified" | "real" | "dataset" | "sample";
+export type DriftStatus = "no_reference" | "insufficient_sample" | "stable" | "watch" | "alert" | "error";
 
 export interface ShapExplanation {
   status: "available" | "unavailable";
@@ -41,6 +43,7 @@ export interface CreditCase {
   external_code: string | null;
   display_name: string;
   source: string;
+  data_origin?: DataOrigin | null;
   inputs_json: CreditInputs;
   input_revision: number;
   reference_target: number | null;

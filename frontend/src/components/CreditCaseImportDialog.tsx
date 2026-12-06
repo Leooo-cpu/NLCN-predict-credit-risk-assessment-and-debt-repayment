@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
-import type { CreditInputs } from "../creditTypes";
+import type { CreditInputs, DataOrigin } from "../creditTypes";
 import { creditValueLabel } from "../utils/creditLabels";
 import { formatNumber } from "../utils/format";
 import { DataTable, ErrorState } from "./UI";
+import { CreditDataOriginField } from "./CreditDataOriginField";
 
 const endpoint = "/api/credit-cases/imports";
 const years = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
@@ -38,6 +39,7 @@ export function CreditCaseImportDialog({ onClose, onImported }: { onClose: () =>
   const dialog = useRef<HTMLDialogElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [confirmed, setConfirmed] = useState(false);
+  const [dataOrigin, setDataOrigin] = useState<DataOrigin>("unverified");
   const [busy, setBusy] = useState<"preview" | "import" | null>(null);
   const [upload, setUpload] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -52,6 +54,7 @@ export function CreditCaseImportDialog({ onClose, onImported }: { onClose: () =>
   function choose(next: File | null) {
     if (busy) return;
     setResult(null);
+    setDataOrigin("unverified");
     setCommitted(false);
     setError("");
     if (next && (!/\.(xlsx|csv)$/i.test(next.name) || next.size > 5 * 1024 * 1024 || !next.size)) {
@@ -82,6 +85,7 @@ export function CreditCaseImportDialog({ onClose, onImported }: { onClose: () =>
     const data = new FormData();
     data.append("file", file);
     data.append("confirm_source_unit", "true");
+    data.append("data_origin", dataOrigin);
     try {
       const response = await api.post<ImportResult>(endpoint + "/preview", data, {
         timeout: 120000,
@@ -143,6 +147,10 @@ export function CreditCaseImportDialog({ onClose, onImported }: { onClose: () =>
           onChange={(event) => { setConfirmed(event.target.checked); if (!event.target.checked) setResult(null); }} />
         <span>Tôi xác nhận số tiền dùng cùng thang đo Home Credit. Nguồn dữ liệu chưa công bố loại tiền tệ. Hệ thống giữ nguyên số tiền nhập.</span>
       </label>
+      <CreditDataOriginField value={dataOrigin} disabled={!!busy || committed} onChange={(value) => {
+        setDataOrigin(value);
+        setResult(null);
+      }} />
       <button type="button" className="btn-secondary" disabled={!file || !confirmed || !!busy} onClick={() => void checkFile()}>
         Kiểm tra và xem trước
       </button>

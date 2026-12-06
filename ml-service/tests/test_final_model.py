@@ -135,7 +135,12 @@ def test_full_training_orchestration_locks_before_test_and_never_activates(tmp_p
     calls = []
 
     def evaluate(fitted, test, **kwargs):
-        assert (tmp_path / "versions" / "fixture-v1" / "selection_lock.json").exists()
+        artifact = tmp_path / "versions" / "fixture-v1"
+        assert (artifact / "selection_lock.json").exists()
+        reference = json.loads((artifact / "drift_reference.json").read_text(encoding="utf-8"))
+        training, _ = train.split_training_test(frame)
+        assert reference["training_size"] == len(fitted.training_record_ids) == 120
+        assert reference["features"]["AMT_CREDIT"]["maximum"] == training.x.AMT_CREDIT.max()
         calls.append(len(test.y))
         return real_evaluate(fitted, test, **kwargs)
 

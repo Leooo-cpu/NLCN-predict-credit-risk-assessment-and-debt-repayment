@@ -94,6 +94,7 @@ def import_csv(csv_path, *, replace_synthetic=False, backup_dir=None):
                 values["amount_unit"] = "HOME_CREDIT_SOURCE"
                 rows.append({"source_application_id": int(source_id), "display_name": f"Hồ sơ Home Credit #{int(source_id)}",
                              "source": "Home Credit Default Risk / application_train.csv", "inputs_json": values,
+                             "data_origin": "dataset",
                              "input_revision": 1, "reference_target": int(label)})
             if engine.dialect.name == "postgresql":
                 from sqlalchemy.dialects.postgresql import insert

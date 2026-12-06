@@ -118,6 +118,25 @@ Mở **Kết quả dự đoán** để tải PDF của lượt đang xem hoặc 
 
 PDF nhúng phông Unicode. Docker cài DejaVu Sans. Chạy local trên Windows dùng Arial hệ thống; máy Linux chạy local cần gói `fonts-dejavu-core` hoặc phông DejaVu Sans ở đường dẫn chuẩn của bản phân phối.
 
+### Giám sát dữ liệu
+
+ADMIN mở **Mô hình → Giám sát dữ liệu** để chọn khoảng thời gian, **Kiểm tra ngay** hoặc lưu lịch kiểm tra tính bằng giờ. Để trống tần suất khi muốn tắt lịch. Kết quả hiển thị PSI, tỷ lệ thiếu, phân phối và lịch sử cảnh báo theo phiên bản mô hình. Khi tạo hay nhập hồ sơ, chọn nguồn dữ liệu phù hợp. Chỉ hồ sơ được xác nhận là thực tế phát sinh mới nằm trong tập giám sát.
+
+Artifact mới lưu thống kê từ đúng tập Training và một checksum. Artifact cũ thiếu thống kê vẫn phục vụ dự đoán và hiển thị trạng thái chưa có dữ liệu tham chiếu. Lịch kiểm tra chạy trong Backend. Có thể đặt `DRIFT_WORKER_ENABLED=false` trên tiến trình chỉ phục vụ API khi một tiến trình Backend khác chạy lịch. Xem [phương pháp, ngưỡng và giới hạn](docs/data_drift.md).
+
+## Nâng cấp nhánh phát triển
+
+Trên Windows, cập nhật thư viện trong môi trường Python đã dùng để chạy dự án, rồi dừng và khởi động lại NLCN. Giữ nguyên `DATABASE_URL`, thư mục artifact và cấu hình token dùng chung của hai dịch vụ.
+
+```powershell
+.\stop-local.ps1
+& ./.venv/Scripts/python.exe -m pip install -r backend/requirements.txt -r ml-service/requirements.txt
+npm.cmd --prefix frontend ci
+.\start-local.ps1 -NoBrowser
+```
+
+Đổi đường dẫn Python nếu môi trường của dự án nằm trong `ml-service/.venv`. Khi dùng Docker, chạy `docker compose up --build` với cùng tên dự án và volume hiện có. Backend áp dụng migration bổ sung bảng/cột lúc khởi động. Có thể đánh giá và xuất báo cáo bằng artifact hiện có. Chức năng giám sát cần một phiên bản được huấn luyện bằng mã mới để có thống kê Training hợp lệ.
+
 ## Kiểm thử
 
 ```powershell
@@ -135,3 +154,5 @@ Pop-Location
 ```
 
 Chạy `frontend/tests/real-stack.browser.js` và `frontend/tests/nlcn-import-models.browser.js` bằng Playwright với stack Local thật. Hai kịch bản ghi hồ sơ thử vào SQLite Local và lưu ảnh trong `reports/nlcn-browser`. Xem [đối chiếu commit và nghiệm thu](docs/nvtm_integration.md).
+
+`frontend/tests/nlcn-enhancements.browser.js` kiểm tra cả năm chức năng qua stack thật, dùng Frontend cổng 15183 và Backend cổng 18030. Cấu hình một SQLite riêng cho Backend kiểm thử trước khi chạy vì kịch bản tạo hồ sơ, dự đoán, tác vụ và lịch kiểm tra.

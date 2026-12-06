@@ -7,9 +7,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.database import SessionLocal, init_db
-from app.routers import auth, customers, dashboard, loans, models, users, home_credit, credit_cases, credit_case_imports, credit_batches, credit_reports
+from app.routers import auth, customers, dashboard, loans, models, users, home_credit, credit_cases, credit_case_imports, credit_batches, credit_reports, data_drift
 from app.seed import seed_if_needed
 from app.services.credit_batches import start_worker
+from app.services.data_drift import start_drift_worker
 
 settings = get_settings()
 
@@ -23,13 +24,17 @@ async def lifespan(_app: FastAPI):
             seed_if_needed(db)
         finally:
             db.close()
-    worker = start_worker() if settings.batch_worker_enabled else None
+    workers = []
+    if settings.batch_worker_enabled:
+        workers.append(start_worker())
+    if settings.drift_worker_enabled:
+        workers.append(start_drift_worker())
     try:
         yield
     finally:
-        if worker:
-            stop, thread = worker
+        for stop, _ in workers:
             stop.set()
+        for _, thread in workers:
             await to_thread(thread.join, 5)
 
 
@@ -64,6 +69,7 @@ app.include_router(credit_case_imports.router)
 app.include_router(credit_cases.router)
 app.include_router(credit_batches.router)
 app.include_router(credit_reports.router)
+app.include_router(data_drift.router)
 
 
 @app.get("/health")

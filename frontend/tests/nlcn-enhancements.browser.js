@@ -20,7 +20,7 @@ async (page) => {
   const headers = { Authorization: `Bearer ${token}` };
   const inputs = await json(await page.request.get(`${backend}/api/home-credit/sample`, { headers }));
   const record = await json(await page.request.post(`${backend}/api/credit-cases`, {
-    headers, data: { display_name: `Hồ sơ kiểm thử ${Date.now()}`, inputs },
+    headers, data: { display_name: `Hồ sơ kiểm thử ${Date.now()}`, inputs, data_origin: "sample" },
   }), 201);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${frontend}/risk-assessment/${record.id}`);
@@ -71,5 +71,32 @@ async (page) => {
   await download(page.getByRole("button", { name: "Xuất Excel của tác vụ" }), "bao-cao-rui-ro-tin-dung.xlsx");
   await page.goto(`${frontend}/risk-assessment/${record.id}`);
   await download(page.getByRole("button", { name: "Xuất báo cáo PDF" }), `bao-cao-du-doan-${assessed[0].id}.pdf`);
-  return { shap: true, simulation: true, batch: true, pdf: true, excel: true, viewport: 390 };
+  const unauthorized = await page.request.get(`${backend}/api/data-drift`, { headers });
+  if (unauthorized.status() !== 403) throw new Error("Officer can access data drift monitoring");
+  await page.evaluate(() => {
+    localStorage.removeItem("access_token");
+    localStorage.removeItem("current_user");
+  });
+  await page.goto(`${frontend}/login`);
+  await page.getByRole("button", { name: /Quản trị viên/ }).click();
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  await page.waitForURL(`${frontend}/`);
+  await page.goto(`${frontend}/models`);
+  await page.getByRole("link", { name: "Giám sát dữ liệu", exact: true }).click();
+  await page.getByRole("button", { name: "Kiểm tra ngay" }).click();
+  const drift = page.getByRole("region", { name: "Kết quả giám sát dữ liệu" });
+  await drift.getByRole("heading", { name: /Kết quả giám sát #/ }).waitFor();
+  const status = await drift.getByRole("status").textContent();
+  if (!status?.includes("Chưa có dữ liệu tham chiếu") && !status?.includes("Chưa đủ mẫu")) {
+    throw new Error(`Unexpected drift status on test records: ${status}`);
+  }
+  await page.getByLabel("Tần suất kiểm tra (giờ)").fill("24");
+  await page.getByRole("button", { name: "Lưu lịch kiểm tra" }).click();
+  await page.getByText("Đã lưu lịch kiểm tra định kỳ.", { exact: true }).waitFor();
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector("#drift-interval")?.value === "24");
+  await page.getByLabel("Tần suất kiểm tra (giờ)").fill("");
+  await page.getByRole("button", { name: "Lưu lịch kiểm tra" }).click();
+  await page.getByText("Đã tắt kiểm tra định kỳ.", { exact: true }).waitFor();
+  return { shap: true, simulation: true, batch: true, pdf: true, excel: true, drift: status, viewport: 390 };
 }

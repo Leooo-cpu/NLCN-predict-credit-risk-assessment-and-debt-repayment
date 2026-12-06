@@ -20,3 +20,4 @@ class CreditCaseImport(Base):
     processed: Mapped[int] = mapped_column(default=0)
     imported: Mapped[int] = mapped_column(default=0)
     first_case_id: Mapped[int | None]
+    data_origin: Mapped[str | None] = mapped_column(String(16))

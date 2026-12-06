@@ -1,4 +1,5 @@
 import { Loading } from "./Loading";
+import { CreditDataOriginField } from "./CreditDataOriginField";
 import { ErrorState, FormField } from "./UI";
 import { useCreditCaseForm } from "../hooks/useCreditCaseForm";
 import type { HomeCreditContract } from "../types";
@@ -90,6 +91,7 @@ export function CreditCaseForm({
             />
           </FormField>
         )}
+        {!record && <CreditDataOriginField value={state.dataOrigin} onChange={state.setDataOrigin} />}
         <CreditFields contract={contract} state={state} />
         <div className="info-note">
           <label className="flex items-start gap-3">

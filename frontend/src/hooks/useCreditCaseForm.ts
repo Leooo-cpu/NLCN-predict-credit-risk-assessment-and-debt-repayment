@@ -10,7 +10,7 @@ import { api, errorMessage, validationMessage } from "../api/client";
 import { useToast } from "../components/Toast";
 import { useMounted, useReadRequest } from "./useReadRequest";
 import type { HomeCreditContract } from "../types";
-import type { CreditCase, CreditInputs, CasePrediction } from "../creditTypes";
+import type { CreditCase, CreditInputs, CasePrediction, DataOrigin } from "../creditTypes";
 import { creditLabel } from "../utils/creditLabels";
 
 export function useCreditCaseForm({
@@ -46,6 +46,7 @@ export function useCreditCaseForm({
   const [unknown, setUnknown] = useState<Record<string, boolean>>({});
   const [confirmed, setConfirmed] = useState(false);
   const [name, setName] = useState("");
+  const [dataOrigin, setDataOrigin] = useState<DataOrigin>("unverified");
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const form = useRef<HTMLFormElement>(null);
@@ -125,6 +126,7 @@ export function useCreditCaseForm({
             await api.post<CreditCase>("/api/credit-cases", {
               inputs,
               display_name: name,
+              data_origin: dataOrigin,
             })
           ).data;
       if (mounted.current) onSaved(saved);
@@ -184,6 +186,8 @@ export function useCreditCaseForm({
     unknown,
     confirmed,
     name,
+    dataOrigin,
+    setDataOrigin,
     busy,
     form,
     errorSummary,

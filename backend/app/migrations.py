@@ -43,11 +43,20 @@ def _batch_tables(connection, _postgres):
     connection.execute(text("CREATE INDEX IF NOT EXISTS ix_credit_cases_import_id ON credit_cases (import_id)"))
 
 
+def _drift_columns(connection, _postgres):
+    for table in ("credit_cases", "credit_case_imports"):
+        columns = {column["name"] for column in inspect(connection).get_columns(table)}
+        if "data_origin" not in columns:
+            connection.execute(text(f"ALTER TABLE {table} ADD COLUMN data_origin VARCHAR(16)"))
+    connection.execute(text("CREATE INDEX IF NOT EXISTS ix_credit_cases_data_origin_created_at ON credit_cases (data_origin, created_at)"))
+
+
 def apply_migrations(engine) -> None:
     migrations = (
         ("20261108_two_active_roles", _two_active_roles),
         ("20261203_credit_case_excel_import", _case_import_columns),
         ("20261206_credit_batch", _batch_tables),
+        ("20261206_model_data_drift", _drift_columns),
     )
     with engine.begin() as connection:
         postgres = connection.dialect.name == "postgresql"

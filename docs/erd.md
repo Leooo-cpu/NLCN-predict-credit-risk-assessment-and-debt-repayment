@@ -132,3 +132,7 @@ erDiagram
 ## Đánh giá hàng loạt
 
 `credit_batches` lưu khóa yêu cầu theo người dùng, khóa mô hình/ngưỡng, lease và số đếm. `credit_batch_items` khóa theo tác vụ và hồ sơ, lưu revision, snapshot, trạng thái, lỗi và ID kết quả nếu thành công. Một lượt chạy lại liên kết tác vụ gốc. Migration `20261206_credit_batch` tạo bảng mới và bổ sung `credit_cases.import_id`, `imported_by` cho các phiên nhập sau nâng cấp.
+
+## Giám sát dữ liệu
+
+Migration `20261206_model_data_drift` bổ sung `data_origin` vào bảng hồ sơ và phiên nhập, cùng chỉ mục theo nguồn khai báo và thời điểm tạo hồ sơ. `data_drift_runs` lưu kết quả, cửa sổ dữ liệu, nguồn, trạng thái và phiên bản mô hình. `data_drift_schedule` lưu tần suất và mốc thực hiện tiếp theo của hệ thống.

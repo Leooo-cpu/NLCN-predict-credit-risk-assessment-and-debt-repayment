@@ -7,6 +7,7 @@ os.environ["SEED_ON_STARTUP"] = "false"
 os.environ["JWT_SECRET_KEY"] = "test-secret"
 os.environ["ML_SERVICE_URL"] = "http://ml-test"
 os.environ["BATCH_WORKER_ENABLED"] = "false"
+os.environ["DRIFT_WORKER_ENABLED"] = "false"
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))

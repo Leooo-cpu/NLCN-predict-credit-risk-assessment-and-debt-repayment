@@ -7,7 +7,8 @@ from pydantic import ValidationError
 
 from app import training_jobs
 from app.config import get_settings
-from app.deployments import deployment_state
+from app.deployments import artifact_directory, deployment_state
+from app.drift_reference import read_drift_reference
 from app.schemas import BatchPredictRequest, PredictRequest, PredictResponse, SimulationRequest, TrainingRequest
 from app.scoring import (
     ModelArtifactUnavailable, evaluation_curves, input_contract, metadata, predict,
@@ -81,6 +82,15 @@ def require_training_token(x_ml_training_token: str = Header(default="")):
 
 
 training_guard = [Depends(require_training_token)]
+
+
+@app.get("/model/drift-reference", dependencies=training_guard)
+def model_drift_reference():
+    info = metadata()
+    directory = artifact_directory(Path(get_settings().artifact_dir), info["version"])
+    return {"model_version": info["version"], "algorithm": info["algorithm"],
+            "deployment_number": info.get("deployment_number"),
+            "reference": read_drift_reference(directory, info)}
 
 
 @app.get("/training", dependencies=training_guard)

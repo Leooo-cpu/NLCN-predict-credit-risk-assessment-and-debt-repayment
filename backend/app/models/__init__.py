@@ -7,6 +7,7 @@ from app.models.user import User
 from app.models.credit_case import CreditCase, CreditPrediction
 from app.models.credit_case_import import CreditCaseImport
 from app.models.credit_batch import CreditBatch, CreditBatchItem
+from app.models.data_drift import DataDriftRun, DataDriftSchedule
 
 __all__ = [
     "AuditLog",
@@ -20,4 +21,6 @@ __all__ = [
     "CreditCaseImport",
     "CreditBatch",
     "CreditBatchItem",
+    "DataDriftRun",
+    "DataDriftSchedule",
 ]

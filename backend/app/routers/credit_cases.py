@@ -10,10 +10,12 @@ from app.database import get_db
 from app.dependencies import require_roles
 from app.models.credit_case import CreditCase, CreditPrediction
 from app.models.credit_batch import CreditBatch
+from app.models.data_drift import DataDriftRun
 from app.schemas.common import Paginated
 from app.schemas.credit_case import CreditCaseCreate, CreditCasePublic, CreditCaseUpdate, CreditCaseScore, CreditCaseSimulation, CreditPredictionPublic
 from app.services.audit import write_audit
 from app.services.credit_batches import job_scope
+from app.services.data_drift import run_summary
 from app.services.credit_predictions import case_filters, prediction_record
 from app.services.ml_client import request_home_credit
 
@@ -73,10 +75,14 @@ def summary(db: Session = Depends(get_db), user=Depends(read)):
         func.count(CreditBatch.id), func.coalesce(func.sum(CreditBatch.succeeded), 0),
         func.coalesce(func.sum(CreditBatch.failed), 0),
     ).filter(*job_scope(user)).one()
+    latest_drift = db.query(DataDriftRun).filter(DataDriftRun.model_version.is_not(None)).order_by(
+        DataDriftRun.id.desc(),
+    ).first() if user.role == ADMIN else None
     return {"total_cases": sum(source_counts.values()),
             "source_counts": source_counts,
             "total_predictions": db.query(CreditPrediction).count(),
             "batch": {"jobs": batches[0], "succeeded": batches[1], "failed": batches[2]},
+            **({"data_drift": run_summary(latest_drift) if latest_drift else None} if user.role == ADMIN else {}),
             "assessed_cases": db.query(func.count(func.distinct(CreditPrediction.case_id))).scalar(),
             "source": "Home Credit Default Risk / application_train.csv",
             "reference_target_counts": {str(label): count for label, count in db.query(CreditCase.reference_target, func.count(CreditCase.id)).group_by(CreditCase.reference_target).all()},
@@ -86,7 +92,8 @@ def summary(db: Session = Depends(get_db), user=Depends(read)):
 @router.post("", response_model=CreditCasePublic, status_code=201)
 def create_case(payload: CreditCaseCreate, db: Session = Depends(get_db), current=Depends(write)):
     validated = request_home_credit("POST", "/validate", payload.inputs)["inputs"]
-    case = CreditCase(display_name=payload.display_name.strip(), source="user_supplied", inputs_json=validated)
+    case = CreditCase(display_name=payload.display_name.strip(), source="user_supplied",
+                      inputs_json=validated, data_origin=payload.data_origin)
     if not case.display_name:
         raise AppError("Cần nhập tên hoặc mã khách hàng", 422)
     db.add(case)

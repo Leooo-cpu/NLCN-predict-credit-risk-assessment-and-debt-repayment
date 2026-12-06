@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     ml_service_url: str = "http://127.0.0.1:8001"
     ml_training_token: str = ""
     batch_worker_enabled: bool = True
+    drift_worker_enabled: bool = True
     seed_on_startup: bool = True
 
     admin_email: str = "admin@credit-risk.com"

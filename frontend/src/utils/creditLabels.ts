@@ -1,7 +1,25 @@
+import type { DataOrigin, DriftStatus } from "../creditTypes";
+
 // Presentation labels only. Keep the original feature keys in API requests.
 export const homeCreditAmountNote =
   "Số tiền theo dữ liệu gốc Home Credit. Nguồn dữ liệu chưa công bố loại tiền tệ.";
 export const unknownEmploymentDays = 365243;
+
+export const dataOriginLabels: Record<DataOrigin, string> = {
+  unverified: "Chưa xác nhận nguồn",
+  real: "Hồ sơ thực tế phát sinh mới",
+  dataset: "Hồ sơ từ bộ dữ liệu",
+  sample: "Hồ sơ mẫu hoặc dùng để thử nghiệm",
+};
+
+export const driftStatusLabels: Record<DriftStatus, string> = {
+  no_reference: "Chưa có dữ liệu tham chiếu Training",
+  insufficient_sample: "Chưa đủ mẫu để kết luận",
+  stable: "Chưa vượt ngưỡng cảnh báo",
+  watch: "Cần theo dõi",
+  alert: "Cảnh báo thay đổi phân phối",
+  error: "Không thể thực hiện kiểm tra",
+};
 
 const loanTypes: Record<string, string> = {
   "Cash loans": "Vay tiền mặt",

@@ -30,8 +30,8 @@ def row(index, code=None):
             "", 35, 2.5, "Vay tiền mặt", "Lái xe"]
 
 
-def preview(client, headers, content):
-    return client.post(ENDPOINT + "/preview", headers=headers, data={"confirm_source_unit": "true"},
+def preview(client, headers, content, data_origin="unverified"):
+    return client.post(ENDPOINT + "/preview", headers=headers, data={"confirm_source_unit": "true", "data_origin": data_origin},
                        files={"file": ("test.csv", content, "text/csv")})
 
 
@@ -48,7 +48,7 @@ def test_preview_errors_confirm_batches_and_replay(client, monkeypatch):
     invalid = row(9)
     invalid[2] = "=1+1"
     row_values = [row(i) for i in range(205)] + [row(250, "dupe"), row(251, "DUPE"), invalid]
-    response = preview(client, headers, workbook(row_values))
+    response = preview(client, headers, workbook(row_values), data_origin="real")
     assert response.status_code == 200, response.text
     project = response.json()
     assert (project["total"], project["valid"], project["error_rows"]) == (208, 205, 3)
@@ -74,6 +74,7 @@ def test_preview_errors_confirm_batches_and_replay(client, monkeypatch):
     assert summary["total_cases"] == 205 and summary["source_counts"] == {"excel_import": 205}
     with SessionLocal() as db:
         assert db.scalar(select(func.count()).select_from(CreditCase)) == 205
+        assert db.scalar(select(func.count()).select_from(CreditCase).where(CreditCase.data_origin == "real")) == 205
         assert db.scalar(select(func.count()).select_from(CreditCase).where(CreditCase.reference_target.is_not(None))) == 0
         assert db.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.action == "IMPORT_CREDIT_CASES")) == 1
 

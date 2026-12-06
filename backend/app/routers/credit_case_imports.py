@@ -18,6 +18,7 @@ from app.dependencies import require_roles
 from app.models.audit_log import AuditLog
 from app.models.credit_case import CreditCase
 from app.models.credit_case_import import CreditCaseImport
+from app.schemas.credit_case import DataOrigin
 from app.services.credit_case_files import MAX_FILE_BYTES
 from app.services.credit_case_import import SOURCE, duplicates, issue, parse_file, validate_rows
 
@@ -50,7 +51,8 @@ def template(_=Depends(write)):
 
 
 @router.post("/preview")
-def preview(file: UploadFile = File(), confirm_source_unit: bool = Form(False), db: Session = Depends(get_db),
+def preview(file: UploadFile = File(), confirm_source_unit: bool = Form(False),
+            data_origin: DataOrigin = Form("unverified"), db: Session = Depends(get_db),
             current=Depends(write)):
     if not confirm_source_unit:
         raise AppError("Cần xác nhận số tiền dùng cùng thang đo của dữ liệu Home Credit.", 422)
@@ -67,6 +69,7 @@ def preview(file: UploadFile = File(), confirm_source_unit: bool = Form(False), 
     job = CreditCaseImport(
         id=uuid4().hex, created_by=current.id, expires_at=now + timedelta(hours=24),
         rows_json=accepted, errors_json=errors, total=total, valid=len(accepted),
+        data_origin=data_origin,
     )
     db.add(job)
     db.flush()
@@ -104,6 +107,7 @@ def commit_batch(job_id: str, db: Session = Depends(get_db), current=Depends(wri
                 display_name=row["display_name"], external_code=row["external_code"],
                 source=SOURCE, inputs_json=row["inputs"], import_fingerprint=row["fingerprint"], input_revision=1,
                 import_id=job.id, imported_by=current.id,
+                data_origin=job.data_origin,
             ))
             if case_id is None:
                 errors.append(issue(row["row"], "external_code" if row["external_code"] else "display_name",

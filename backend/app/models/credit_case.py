@@ -18,6 +18,7 @@ class CreditCase(Base):
     import_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
     import_id: Mapped[str | None] = mapped_column(String(32), index=True)
     imported_by: Mapped[int | None] = mapped_column(Integer)
+    data_origin: Mapped[str | None] = mapped_column(String(16))
     display_name: Mapped[str] = mapped_column(String(255), index=True)
     source: Mapped[str] = mapped_column(String(128))
     inputs_json: Mapped[dict] = mapped_column(JSONType)
