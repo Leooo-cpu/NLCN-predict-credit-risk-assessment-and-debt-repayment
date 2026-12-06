@@ -7,7 +7,7 @@ import { creditLabel, creditValueLabel, driftStatusLabels, modelVersionLabel } f
 import { formatNumber, pct } from "../utils/format";
 import { Loading } from "./Loading";
 import { Pager } from "./Pager";
-import { DataTable, EmptyState, ErrorState, FormField } from "./UI";
+import { DataTable, EmptyState, ErrorState, FormField, Term } from "./UI";
 
 const endpoint = "/api/data-drift";
 const sourceLabels: Record<string, string> = {
@@ -132,13 +132,13 @@ export function DataDriftPanel() {
   const report = selected ?? data?.latest;
   return (
     <div className="space-y-6">
-      <section className="card space-y-5" aria-label="Giám sát dữ liệu đầu vào">
-        <h2>Giám sát dữ liệu đầu vào</h2>
+      <section className="card space-y-5" aria-label="Giám sát thay đổi dữ liệu">
+        <h2>Giám sát thay đổi dữ liệu</h2>
         {loading && !data && <Loading />}
         {error && <ErrorState message={error} retry={load} />}
         {data && <>
           <p><strong>{modelVersionLabel(data.deployment_number, data.algorithm)}</strong> · {data.active_version}</p>
-          {!data.reference_available && <p className="info-note">Phiên bản đang phục vụ chưa có dữ liệu tham chiếu Training.</p>}
+          {!data.reference_available && <p className="info-note">Phiên bản đang phục vụ chưa có dữ liệu tham chiếu từ tập huấn luyện.</p>}
           <form onSubmit={submit} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <FormField label="Khoảng thời gian phân tích (ngày)" htmlFor="drift-days">
@@ -158,7 +158,7 @@ export function DataDriftPanel() {
           </form>
           <p className="text-sm text-muted">Lần kiểm tra định kỳ tiếp theo {data.schedule.next_run_at ? time(data.schedule.next_run_at) : "chưa được lên lịch"}.</p>
           <p className="text-sm text-muted">
-            Ngưỡng tham khảo PSI {formatNumber(data.thresholds.watch, 2)} để theo dõi và {formatNumber(data.thresholds.alert, 2)} để cảnh báo.
+            <Term help="PSI đo mức chênh lệch phân phối giữa hồ sơ mới và dữ liệu tham chiếu. Chỉ số lớn hơn cho thấy mức thay đổi lớn hơn.">Chỉ số thay đổi dữ liệu (PSI)</Term> từ {formatNumber(data.thresholds.watch, 2)} cần theo dõi và từ {formatNumber(data.thresholds.alert, 2)} là thay đổi đáng kể.
             Cần ít nhất {formatNumber(data.thresholds.minimum_sample)} hồ sơ ở mỗi tập trước khi phân loại thay đổi.
             {" "}<a className="text-link" href="https://www.risk.net/journal-of-risk-model-validation/7725371/statistical-properties-of-the-population-stability-index" target="_blank" rel="noreferrer">Nguồn và giới hạn của PSI</a>
           </p>
@@ -170,7 +170,7 @@ export function DataDriftPanel() {
       {report ? <DriftResult report={report} historical={!!selected} onLatest={() => setSelected(undefined)} />
         : data && <section className="card"><EmptyState description="Chưa có lượt kiểm tra cho phiên bản đang phục vụ." /></section>}
       <section className="card space-y-4">
-        <h2>Lịch sử cảnh báo và kiểm tra</h2>
+        <h2>Lịch sử cảnh báo</h2>
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={alertsOnly} onChange={(event) => {
             setHistoryPage(1);
@@ -214,7 +214,7 @@ function DriftResult({ report, historical, onLatest }: { report: DriftReport; hi
       <p className="text-sm text-muted">Phiên bản mô hình {report.model_version ?? "chưa xác định"} · {time(report.window_start)} – {time(report.window_end)}</p>
       <dl className="detail-grid">
         <div><dt>Hồ sơ trong tập giám sát</dt><dd>{formatNumber(report.sample_size)}</dd></div>
-        <div><dt>Số hồ sơ tham chiếu Training</dt><dd>{formatNumber(report.training_size)}</dd></div>
+        <div><dt>Số hồ sơ tham chiếu</dt><dd>{formatNumber(report.training_size)}</dd></div>
         {Object.entries(report.source_counts).map(([key, count]) => <div key={key}><dt>{sourceLabels[key]}</dt><dd>{formatNumber(count)}</dd></div>)}
       </dl>
       <p className="text-sm text-muted">Tập giám sát gồm mỗi hồ sơ thực tế phát sinh mới một lần. Lượt dự đoán lại và mô phỏng What-if không được đưa vào tập này.</p>
@@ -222,10 +222,10 @@ function DriftResult({ report, historical, onLatest }: { report: DriftReport; hi
         Kiểm tra nguồn, đơn vị, tỷ lệ thiếu và các nhóm mới. Đánh giá lại mô hình khi có nhãn thanh toán thực tế.
       </p>}
       {report.features.length > 0 && <>
-        <DataTable label="Chỉ số PSI và tỷ lệ thiếu theo đặc trưng">
+        <DataTable label="Chỉ số thay đổi dữ liệu và tỷ lệ thiếu theo trường">
           <table className="table">
-            <caption>So sánh Training với hồ sơ mới</caption>
-            <thead><tr>{["Đặc trưng", "PSI", "Thiếu trong Training", "Thiếu ở hồ sơ mới", "Trạng thái"].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+            <caption>So sánh dữ liệu tham chiếu với hồ sơ mới</caption>
+            <thead><tr>{["Trường dữ liệu", "Chỉ số thay đổi dữ liệu (PSI)", "Thiếu trong dữ liệu tham chiếu", "Thiếu ở hồ sơ mới", "Trạng thái"].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
             <tbody>{report.features.map((field) => <tr key={field.feature}>
               <th scope="row" className="normal-case">{creditLabel(field.feature, field.feature)}</th>
               <td>{formatNumber(field.psi, 4)}</td>
@@ -246,7 +246,7 @@ function Distribution({ field }: { field: DriftFeature }) {
     <details className="rounded-lg border border-line p-3">
       <summary className="cursor-pointer font-medium">Phân phối · {creditLabel(field.feature, field.feature)}</summary>
       <div className="mt-3 grid gap-x-4 gap-y-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]">
-        <p className="text-sm font-semibold sm:col-start-2">Training</p>
+        <p className="text-sm font-semibold sm:col-start-2">Dữ liệu tham chiếu</p>
         <p className="text-sm font-semibold">Hồ sơ mới</p>
         {field.bins.map((bin) => <div key={bin.label} className="grid gap-1 sm:col-span-3 sm:grid-cols-subgrid">
           <p className="break-words text-sm">{field.kind === "categorical" ? creditValueLabel(field.feature, bin.label) : bin.label}</p>
@@ -260,7 +260,7 @@ function Distribution({ field }: { field: DriftFeature }) {
 
 function Bar({ value, training = false }: { value: number | null; training?: boolean }) {
   return <div className="flex items-center gap-2 text-sm">
-    <span className="sr-only">{training ? "Training" : "Hồ sơ mới"}</span>
+    <span className="sr-only">{training ? "Dữ liệu tham chiếu" : "Hồ sơ mới"}</span>
     <div className="h-2 flex-1 rounded bg-slate-100" aria-hidden="true">
       <div className={`h-2 rounded ${training ? "bg-blue-700" : "bg-teal-700"}`} style={{ width: `${100 * (value ?? 0)}%` }} />
     </div>

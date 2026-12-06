@@ -1,7 +1,7 @@
 import type { CasePrediction } from "../creditTypes";
 import { creditLabel, creditValueLabel } from "../utils/creditLabels";
 import { formatNumber, pct } from "../utils/format";
-import { EmptyState } from "./UI";
+import { EmptyState, Term } from "./UI";
 
 export function CaseShapChart({ prediction }: { prediction: CasePrediction }) {
   const explanation = prediction.response_json.explanation;
@@ -20,14 +20,14 @@ export function CaseShapChart({ prediction }: { prediction: CasePrediction }) {
   return (
     <section className="card space-y-5" aria-label="Giải thích AI">
       <div>
-        <h2>Đóng góp SHAP vào xác suất gặp khó khăn thanh toán</h2>
+        <h2>Đóng góp <Term help="SHAP ước lượng phần đóng góp của mỗi trường vào kết quả dự đoán so với dữ liệu tham chiếu.">SHAP</Term> vào xác suất gặp khó khăn thanh toán</h2>
         <p className="mt-2 text-sm text-muted">
           Xác suất tham chiếu {pct(explanation.baseline_probability)} · Xác suất hồ sơ {pct(prediction.payment_difficulty_probability)}
         </p>
         <p className="mt-1 text-sm text-muted">
           {explanation.background_source === "training_sample"
-            ? "Giá trị tham chiếu lấy từ một dòng Training đã lưu của phiên bản này."
-            : `Giá trị tham chiếu lấy từ ${explanation.background_size} dòng Training của phiên bản này.`}
+            ? "Giá trị tham chiếu lấy từ một hồ sơ huấn luyện của phiên bản này."
+            : `Giá trị tham chiếu lấy từ ${explanation.background_size} hồ sơ huấn luyện của phiên bản này.`}
           {" "}Các đóng góp được tính theo điểm phần trăm trên xác suất {prediction.response_json.probability_calibrated ? "đã hiệu chỉnh" : "của mô hình"}.
         </p>
       </div>

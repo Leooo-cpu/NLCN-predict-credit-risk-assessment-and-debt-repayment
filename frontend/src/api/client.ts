@@ -32,9 +32,12 @@ api.interceptors.response.use(
 );
 
 export function errorMessage(error: unknown): string {
-  const err = error as { response?: { data?: { detail?: unknown } }; code?: string } | null;
+  const err = error as { response?: { status?: number; data?: { detail?: unknown } }; code?: string } | null;
   const detail = err?.response?.data?.detail;
-  if (typeof detail === "string" && detail) {
+  if (err?.response?.status && err.response.status >= 500) {
+    return "Dịch vụ đang gặp sự cố. Vui lòng thử lại sau.";
+  }
+  if (typeof detail === "string" && detail && /[à-ỹ]/i.test(detail) && !/\b(?:DAYS_BIRTH|DAYS_EMPLOYED|HOME_CREDIT_SOURCE|Traceback|ValueError)\b/.test(detail)) {
     return detail.replace(/\bADMIN\b|\bAdmin\b/g, "quản trị viên").replace(/\bOFFICER\b/g, "cán bộ tín dụng");
   }
   if (Array.isArray(detail)) {

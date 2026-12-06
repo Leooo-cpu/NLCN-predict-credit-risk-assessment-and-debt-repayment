@@ -82,12 +82,12 @@ async (page) => {
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await page.waitForURL(`${frontend}/`);
   await page.goto(`${frontend}/models`);
-  await page.getByRole("link", { name: "Giám sát dữ liệu", exact: true }).click();
+  await page.getByRole("link", { name: "Giám sát thay đổi dữ liệu", exact: true }).click();
   await page.getByRole("button", { name: "Kiểm tra ngay" }).click();
   const drift = page.getByRole("region", { name: "Kết quả giám sát dữ liệu" });
   await drift.getByRole("heading", { name: /Kết quả giám sát #/ }).waitFor();
   const status = await drift.getByRole("status").textContent();
-  if (!status?.includes("Chưa có dữ liệu tham chiếu") && !status?.includes("Chưa đủ mẫu")) {
+  if (status !== "Chưa đủ dữ liệu đánh giá") {
     throw new Error(`Unexpected drift status on test records: ${status}`);
   }
   await page.getByLabel("Tần suất kiểm tra (giờ)").fill("24");

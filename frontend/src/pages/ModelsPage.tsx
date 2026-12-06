@@ -5,7 +5,7 @@ import { Bar, BarChart, CartesianGrid, Line, LineChart, Legend, ReferenceDot, Re
 import { api, errorMessage } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { Loading } from "../components/Loading";
-import { DataTable, EmptyState, ErrorState, PageHeader } from "../components/UI";
+import { DataTable, EmptyState, ErrorState, PageHeader, Term } from "../components/UI";
 import { useReadRequest } from "../hooks/useReadRequest";
 import type { ServingModel, ThresholdMetrics } from "../types";
 import { TrainingPanel } from "../components/TrainingPanel";
@@ -82,7 +82,7 @@ function ThresholdCurve({ points, threshold }: { points: ThresholdPoint[]; thres
     <figure className="min-w-0">
       <figcaption className="mb-2 font-semibold">Precision, Recall, F1 và F2 theo ngưỡng</figcaption>
       <p className="mb-2 text-sm text-muted">
-        Xác suất ngoài fold trên Training · Ngưỡng F2 được chọn {formatNumber(threshold, 3)}
+        Xác suất trên các phần hồ sơ được giữ lại trong từng lượt huấn luyện · Ngưỡng F2 {formatNumber(threshold, 3)}
         {selected && <> · F2 tại ngưỡng này {formatNumber(selected.f2, 4)}</>}
       </p>
       <ResponsiveContainer width="100%" height={280}>
@@ -198,7 +198,7 @@ export function ModelsPage() {
       <PageHeader title="Thông tin mô hình" description="Logistic Regression, Random Forest và XGBoost. Xem kết quả kiểm định chéo và các ngưỡng phân loại." />
       {user?.role === "ADMIN" && <nav className="actions" aria-label="Các mục quản lý mô hình">
         <Link className={monitoring ? "btn-secondary" : "btn-primary"} to="/models" aria-current={!monitoring ? "page" : undefined}>Kết quả mô hình</Link>
-        <Link className={monitoring ? "btn-primary" : "btn-secondary"} to="/models?tab=drift" aria-current={monitoring ? "page" : undefined}>Giám sát dữ liệu</Link>
+        <Link className={monitoring ? "btn-primary" : "btn-secondary"} to="/models?tab=drift" aria-current={monitoring ? "page" : undefined}>Giám sát thay đổi dữ liệu</Link>
       </nav>}
       {monitoring ? <DataDriftPanel /> : <>
       {user?.role === "ADMIN" && <TrainingPanel onActivated={load} onBusy={setBusy} />}
@@ -252,9 +252,8 @@ export function ModelsPage() {
                 {Object.entries(metrics).map(([key, [label, explanation]]) => {
                   const value = test[key as keyof typeof metrics];
                   return value == null ? null : <div key={key}>
-                    <dt>{label}</dt>
+                    <dt><Term help={explanation}>{label}</Term></dt>
                     <dd className="tabular-nums">{formatNumber(value, 6)}</dd>
-                    <dd className="mt-1 text-xs text-muted">{explanation}</dd>
                   </div>;
                 })}
               </dl>

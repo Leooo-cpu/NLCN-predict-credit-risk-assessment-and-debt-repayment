@@ -13,11 +13,11 @@ export const dataOriginLabels: Record<DataOrigin, string> = {
 };
 
 export const driftStatusLabels: Record<DriftStatus, string> = {
-  no_reference: "Chưa có dữ liệu tham chiếu Training",
-  insufficient_sample: "Chưa đủ mẫu để kết luận",
-  stable: "Chưa vượt ngưỡng cảnh báo",
+  no_reference: "Chưa đủ dữ liệu đánh giá",
+  insufficient_sample: "Chưa đủ dữ liệu đánh giá",
+  stable: "Ổn định",
   watch: "Cần theo dõi",
-  alert: "Cảnh báo thay đổi phân phối",
+  alert: "Thay đổi đáng kể",
   error: "Không thể thực hiện kiểm tra",
 };
 

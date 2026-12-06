@@ -81,12 +81,12 @@ export function CreditDashboardPage() {
               <Link className="text-link" to="/predictions?batch=all">Xem lịch sử tác vụ</Link>
             </section>}
             {data.data_drift !== undefined && <section className="card space-y-3">
-              <h2>Giám sát dữ liệu</h2>
+              <h2>Giám sát thay đổi dữ liệu</h2>
               {data.data_drift ? <>
                 <p className="font-medium">{driftStatusLabels[data.data_drift.status]}</p>
                 <p className="text-sm text-muted">Lần kiểm tra gần nhất · {data.data_drift.model_version} · {new Date(data.data_drift.created_at).toLocaleString("vi-VN")}</p>
               </> : <p className="text-sm text-muted">Chưa có kết quả giám sát dữ liệu.</p>}
-              <Link className="text-link" to="/models?tab=drift">Mở giám sát dữ liệu</Link>
+              <Link className="text-link" to="/models?tab=drift">Mở giám sát thay đổi dữ liệu</Link>
             </section>}
             <section className="card space-y-4">
               <h2>Nguồn và phạm vi dữ liệu</h2>
