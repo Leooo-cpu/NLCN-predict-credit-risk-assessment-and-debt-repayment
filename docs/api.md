@@ -18,6 +18,12 @@ Backend lưu `explanation` trong `response_json` cùng snapshot đầu vào, ng�
 - `GET /api/credit-batches/imports` liệt kê các lần nhập có hồ sơ liên kết. `POST /api/credit-batches/{id}/retry` nhận `expected_total`, `request_key` và tạo tác vụ mới cho các hồ sơ lỗi bằng đầu vào và mô hình hiện hành.
 - `POST /predict/batch` là API nội bộ có token. Worker gửi mỗi lần tối đa tám hồ sơ. ML Service từ chối dùng phiên bản hay ngưỡng khác khi artifact đã khóa không hợp lệ. Hồ sơ sửa giữa lúc xử lý được báo lỗi để chạy lại. Các hồ sơ thành công được lưu vào lịch sử dự đoán.
 
+## Xuất báo cáo
+
+- `GET /api/credit-reports/predictions/{prediction_id}/pdf` xuất kết quả đã lưu theo mã dự đoán. Có biểu đồ nếu lượt dự đoán lưu lời giải thích SHAP trên thang xác suất.
+- `POST /api/credit-reports/excel` nhận một phạm vi gồm `{mode:"predictions",prediction_ids:[...]}`, `{mode:"filter",q}`, `{mode:"case",case_id}` hoặc `{mode:"batch",batch_id}`. Tác vụ chỉ xuất các kết quả thành công mà người dùng có quyền xem. Tệp dùng ngày giờ Việt Nam, xác suất dạng số và cột văn bản dưới dạng chuỗi Excel.
+- Cả hai endpoint yêu cầu ADMIN hoặc OFFICER, ghi audit khi tạo tệp thành công và sử dụng snapshot đã lưu. PDF dùng ReportLab, Excel dùng [XlsxWriter ở chế độ bộ nhớ giới hạn](https://xlsxwriter.readthedocs.io/working_with_memory.html).
+
 ## Luồng khách hàng hiện tại
 
 Giao diện chính dùng `/api/credit-cases`: danh sách/chi tiết hồ sơ Home Credit, cập nhật

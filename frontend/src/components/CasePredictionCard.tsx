@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { CasePrediction } from "../creditTypes";
 import { formatNumber, pct } from "../utils/format";
 import { creditLabel, creditValueLabel, homeCreditAmountNote, modelVersionLabel, paymentDifficultyLabel } from "../utils/creditLabels";
+import { ReportExportButton } from "./ReportExportButton";
 export function CasePredictionCard({
   prediction,
   revision,
@@ -30,6 +31,10 @@ export function CasePredictionCard({
         <span className="badge">
           Phiên bản dữ liệu đầu vào {prediction.input_revision}
         </span>
+      </div>
+      <div className="actions">
+        <ReportExportButton label="Xuất báo cáo PDF" report={{ format: "pdf", predictionId: prediction.id }} />
+        <ReportExportButton label="Xuất Excel theo hồ sơ" report={{ format: "excel", scope: { mode: "case", case_id: prediction.case_id } }} />
       </div>
       {stale && (
         <p

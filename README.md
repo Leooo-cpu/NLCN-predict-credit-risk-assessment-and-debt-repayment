@@ -112,6 +112,12 @@ Trong **Khách hàng**, đánh dấu nhiều hồ sơ hoặc chọn tất cả h
 
 Backend chạy worker đánh giá tự động. Nếu triển khai nhiều tiến trình, chúng chia sẻ SQLite hoặc PostgreSQL và dùng lease trong database để tiếp quản tác vụ dở dang. Cần cấu hình cùng `ML_TRAINING_TOKEN` cho Backend và ML Service, như khi chạy đào tạo. Có thể đặt `BATCH_WORKER_ENABLED=false` trên tiến trình chỉ phục vụ API nếu một tiến trình Backend khác vẫn chạy worker.
 
+### Xuất báo cáo
+
+Mở **Kết quả dự đoán** để tải PDF của lượt đang xem hoặc Excel của hồ sơ. Trong **Lịch sử dự đoán**, chọn các lượt cần xuất hoặc tải Excel theo bộ lọc đã áp dụng. Mở chi tiết tác vụ để tải Excel chứa các dự đoán thành công của tác vụ đó. Báo cáo lấy kết quả và dữ liệu đầu vào đã lưu.
+
+PDF nhúng phông Unicode. Docker cài DejaVu Sans. Chạy local trên Windows dùng Arial hệ thống; máy Linux chạy local cần gói `fonts-dejavu-core` hoặc phông DejaVu Sans ở đường dẫn chuẩn của bản phân phối.
+
 ## Kiểm thử
 
 ```powershell

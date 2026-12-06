@@ -8,6 +8,7 @@ import { formatNumber } from "../utils/format";
 import { Loading } from "./Loading";
 import { Pager } from "./Pager";
 import { DataTable, EmptyState } from "./UI";
+import { ReportExportButton } from "./ReportExportButton";
 
 const endpoint = "/api/credit-batches";
 const pageSize = 10;
@@ -116,6 +117,7 @@ function BatchDetail({ jobId }: { jobId: number }) {
             <div key={label}><dt>{label}</dt><dd>{formatNumber(Number(value))}</dd></div>
           )}
         </dl>
+        {data.succeeded > 0 && <ReportExportButton label="Xuất Excel của tác vụ" report={{ format: "excel", scope: { mode: "batch", batch_id: data.id } }} />}
         {data.failed > 0 && <>
           <DataTable label="Chi tiết lỗi từng hồ sơ">
             <table className="table">

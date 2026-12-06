@@ -64,5 +64,12 @@ async (page) => {
   await batch.getByText("Đã hoàn tất · 100,00%", { exact: true }).waitFor();
   const assessed = await json(await page.request.get(`${backend}/api/credit-cases/${record.id}/predictions`, { headers }));
   if (assessed.length !== 2) throw new Error("Batch did not retain both official predictions");
-  return { shap: true, simulation: true, batch: "persisted after reload and added official prediction", viewport: 390 };
+  async function download(button, expectedName) {
+    const [file] = await Promise.all([page.waitForEvent("download"), button.click()]);
+    if (file.suggestedFilename() !== expectedName || await file.failure()) throw new Error("Report download failed");
+  }
+  await download(page.getByRole("button", { name: "Xuất Excel của tác vụ" }), "bao-cao-rui-ro-tin-dung.xlsx");
+  await page.goto(`${frontend}/risk-assessment/${record.id}`);
+  await download(page.getByRole("button", { name: "Xuất báo cáo PDF" }), `bao-cao-du-doan-${assessed[0].id}.pdf`);
+  return { shap: true, simulation: true, batch: true, pdf: true, excel: true, viewport: 390 };
 }

@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.database import SessionLocal, init_db
-from app.routers import auth, customers, dashboard, loans, models, users, home_credit, credit_cases, credit_case_imports, credit_batches
+from app.routers import auth, customers, dashboard, loans, models, users, home_credit, credit_cases, credit_case_imports, credit_batches, credit_reports
 from app.seed import seed_if_needed
 from app.services.credit_batches import start_worker
 
@@ -63,6 +63,7 @@ app.include_router(home_credit.router)
 app.include_router(credit_case_imports.router)
 app.include_router(credit_cases.router)
 app.include_router(credit_batches.router)
+app.include_router(credit_reports.router)
 
 
 @app.get("/health")

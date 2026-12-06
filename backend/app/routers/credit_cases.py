@@ -58,9 +58,7 @@ def list_cases(q: str | None = None, predicted: bool | None = None, newest: bool
 @router.get("/predictions")
 def list_predictions(q: str | None = None, page: int = Query(1, ge=1), page_size: int = Query(10, ge=1, le=100),
                      db: Session = Depends(get_db), _=Depends(read)):
-    query = db.query(CreditPrediction).join(CreditCase)
-    if q:
-        query = query.filter(CreditCase.display_name.ilike(f"%{q}%"))
+    query = db.query(CreditPrediction).join(CreditCase).filter(*case_filters(q))
     total = query.count()
     rows = query.options(joinedload(CreditPrediction.case)).order_by(CreditPrediction.id.desc()).offset((page - 1) * page_size).limit(page_size).all()
     return {"items": [{**CreditPredictionPublic.model_validate(row).model_dump(), "display_name": row.case.display_name,
