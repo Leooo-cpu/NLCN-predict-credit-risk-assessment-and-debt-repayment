@@ -8,7 +8,6 @@ import { DataTable, ErrorState } from "./UI";
 import { CreditDataOriginField } from "./CreditDataOriginField";
 
 const endpoint = "/api/credit-cases/imports";
-const years = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
 
 interface ImportResult {
   id: string;
@@ -126,6 +125,7 @@ export function CreditCaseImportDialog({ onClose, onImported }: { onClose: () =>
         <button type="button" className="btn-secondary" disabled={!!busy} onClick={onClose}>Đóng</button>
       </div>
       <p className="text-sm text-muted">Điền mỗi hồ sơ trên một dòng của tệp mẫu. Hỗ trợ .xlsx và .csv UTF-8, tối đa 5 MB và 5.000 hồ sơ mỗi tệp. Có thể xuất báo cáo để sửa những dòng bị lỗi.</p>
+      <p className="text-sm text-muted">Tệp mẫu dùng số năm. Để nhập số ngày, dùng tiêu đề “Số ngày tuổi” và “Thời gian đã làm việc (ngày)”. Cột gốc Home Credit giữ định dạng của nguồn.</p>
       <button type="button" className="btn-secondary" onClick={() => void download("/template", "mau-nhap-ho-so.xlsx")}>Tải file Excel mẫu</button>
       <div className={`space-y-2 rounded-lg border-2 border-dashed p-3 ${dragging ? "border-brand-600 bg-brand-50" : "border-line"}`}
         onDragOver={(event) => { event.preventDefault(); if (!busy) setDragging(true); }}
@@ -171,15 +171,15 @@ export function CreditCaseImportDialog({ onClose, onImported }: { onClose: () =>
           <table className="table">
             <thead><tr>
               <th scope="col">Dòng</th><th scope="col">Hồ sơ</th><th scope="col">Số tiền vay</th>
-              <th scope="col">Số tiền trả theo kỳ</th><th scope="col">Tuổi</th><th scope="col">Năm làm việc</th>
+              <th scope="col">Số tiền trả theo kỳ</th><th scope="col">Số ngày tuổi</th><th scope="col">Thời gian đã làm việc</th>
               <th scope="col">Loại hợp đồng</th><th scope="col">Nghề nghiệp</th>
             </tr></thead>
             <tbody>{result.rows.map((row) => <tr key={row.row}>
               <td>{row.row}</td><td>{row.display_name}{row.external_code && <span className="block text-xs text-muted">{row.external_code}</span>}</td>
               <td>{creditValueLabel("AMT_CREDIT", row.inputs.AMT_CREDIT)}</td>
               <td>{creditValueLabel("AMT_ANNUITY", row.inputs.AMT_ANNUITY)}</td>
-              <td>{years.format(-Number(row.inputs.DAYS_BIRTH) / 365)}</td>
-              <td>{row.inputs.DAYS_EMPLOYED == null ? "Không rõ" : years.format(-Number(row.inputs.DAYS_EMPLOYED) / 365)}</td>
+              <td>{creditValueLabel("DAYS_BIRTH", row.inputs.DAYS_BIRTH)}</td>
+              <td>{creditValueLabel("DAYS_EMPLOYED", row.inputs.DAYS_EMPLOYED)}</td>
               <td>{creditValueLabel("NAME_CONTRACT_TYPE", row.inputs.NAME_CONTRACT_TYPE)}</td>
               <td>{creditValueLabel("OCCUPATION_TYPE", row.inputs.OCCUPATION_TYPE)}</td>
             </tr>)}</tbody>

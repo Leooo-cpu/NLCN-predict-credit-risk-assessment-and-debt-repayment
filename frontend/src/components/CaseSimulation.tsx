@@ -68,6 +68,9 @@ export function CaseSimulation({ prediction }: { prediction: CasePrediction }) {
         <p className="mt-2 text-sm text-muted">
           Dựa trên đầu vào đã lưu ở lượt đánh giá #{prediction.id}. {homeCreditAmountNote}
         </p>
+        <p className="mt-1 text-sm text-muted">
+          Số ngày tuổi {creditValueLabel("DAYS_BIRTH", original.DAYS_BIRTH)} · Thời gian làm việc {creditValueLabel("DAYS_EMPLOYED", original.DAYS_EMPLOYED)}.
+        </p>
       </div>
       <form onSubmit={simulate} className="space-y-4">
         <fieldset disabled={pending} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

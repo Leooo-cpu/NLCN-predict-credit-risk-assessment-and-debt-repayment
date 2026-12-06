@@ -20,16 +20,16 @@ from app.core.exceptions import AppError
 FEATURE_LABELS = {
     "AMT_CREDIT": "Số tiền vay",
     "AMT_ANNUITY": "Số tiền trả theo kỳ",
-    "DAYS_BIRTH": "Ngày sinh so với ngày nộp hồ sơ",
-    "DAYS_EMPLOYED": "Ngày bắt đầu làm việc so với ngày nộp hồ sơ",
+    "DAYS_BIRTH": "Số ngày tuổi",
+    "DAYS_EMPLOYED": "Thời gian đã làm việc (ngày)",
     "NAME_CONTRACT_TYPE": "Loại hợp đồng",
     "OCCUPATION_TYPE": "Nghề nghiệp",
 }
 FEATURE_UNITS = {
     "AMT_CREDIT": "Thang đo gốc Home Credit",
     "AMT_ANNUITY": "Thang đo gốc Home Credit",
-    "DAYS_BIRTH": "Ngày, tính từ ngày nộp",
-    "DAYS_EMPLOYED": "Ngày, tính từ ngày nộp",
+    "DAYS_BIRTH": "Ngày tuổi khi nộp hồ sơ",
+    "DAYS_EMPLOYED": "Ngày làm việc khi nộp hồ sơ",
     "NAME_CONTRACT_TYPE": "Danh mục Home Credit",
     "OCCUPATION_TYPE": "Danh mục Home Credit",
 }
@@ -65,6 +65,10 @@ def feature_value(inputs, field):
         return "Không rõ"
     if value == "XAP":
         return "Không áp dụng"
+    if field in ("DAYS_BIRTH", "DAYS_EMPLOYED"):
+        if type(value) is not int or value > 0 or (value == 0 and field == "DAYS_BIRTH"):
+            return "Giá trị đã lưu không hợp lệ"
+        return -value
     return CONTRACTS.get(value, value) if field == "NAME_CONTRACT_TYPE" else value
 
 
@@ -236,7 +240,7 @@ def create_excel(output, rows):
         finish_sheet(sheet, widths, offset)
         notes = workbook.add_worksheet("Đơn vị và giới hạn")
         notes.set_column(0, 0, 96)
-        for index, note in enumerate((AMOUNT_NOTE, "Các trường DAYS dùng số ngày so với ngày nộp hồ sơ.", LIMITATION)):
+        for index, note in enumerate((AMOUNT_NOTE, "Tuổi và thời gian làm việc tính theo số ngày tại thời điểm nộp hồ sơ.", LIMITATION)):
             notes.set_row(index, 32)
             notes.write_string(index, 0, note, text_style)
     return count

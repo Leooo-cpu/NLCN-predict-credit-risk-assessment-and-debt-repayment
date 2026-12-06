@@ -58,6 +58,8 @@ def test_pdf_and_excel_use_saved_data_and_plain_text_cells(client, ml_stub, monk
     assert filtered.find(".//x:c[@r='A2']/x:is/x:t", NS).text == "+HS-00001"
     assert filtered.find(".//x:c[@r='B2']/x:is/x:t", NS).text == "=SUM(1,2)"
     assert float(filtered.find(".//x:c[@r='N2']/x:v", NS).text) == INPUTS["AMT_CREDIT"]
+    assert float(filtered.find(".//x:c[@r='P2']/x:v", NS).text) == -INPUTS["DAYS_BIRTH"]
+    assert float(filtered.find(".//x:c[@r='Q2']/x:v", NS).text) == -INPUTS["DAYS_EMPLOYED"]
     assert float(filtered.find(".//x:c[@r='G2']/x:v", NS).text) == 0.3
     assert filtered.find(".//x:autoFilter", NS).get("ref") == "A1:S2"
     assert len(filtered.findall(".//x:col", NS)) > 1

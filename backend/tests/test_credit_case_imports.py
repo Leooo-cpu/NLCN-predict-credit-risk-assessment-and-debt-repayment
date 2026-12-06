@@ -92,3 +92,28 @@ def test_preview_missing_columns_file_size_and_permissions(client):
     invalid = client.post(ENDPOINT + "/preview", headers=headers, data={"confirm_source_unit": "true"},
                           files={"file": ("bad.xlsx", b"This is not Excel")})
     assert invalid.status_code == 422
+
+
+def test_import_distinguishes_positive_days_source_days_and_legacy_years():
+    headers = list(importer.COLUMNS.values())
+    positive = [*headers]
+    positive[4:6] = ["Số ngày tuổi", "Thời gian đã làm việc (ngày)"]
+    source = [*headers]
+    source[4:6] = ["DAYS_BIRTH", "DAYS_EMPLOYED"]
+    for columns, values, expected in [
+        (positive, [9461, 1250], [-9461, -1250]),
+        (positive, [9461, ""], [-9461, None]),
+        (source, [-9461, 365243], [-9461, 365243]),
+        (source, [-9461, 0], [-9461, 0]),
+        (headers, [26, 1], [-9490, -365]),
+    ]:
+        record = row(1)
+        record[4:6] = values
+        parsed, errors, total = importer.parse_file("test.csv", workbook([record], columns))
+        assert not errors and total == 1
+        assert [parsed[0]["inputs"][key] for key in ("DAYS_BIRTH", "DAYS_EMPLOYED")] == expected
+    for columns, values in [(positive, [-9461, 0]), (source, [9461, 0]), (positive, [0, 0])]:
+        record = row(1)
+        record[4:6] = values
+        parsed, errors, _ = importer.parse_file("test.csv", workbook([record], columns))
+        assert not parsed and errors
