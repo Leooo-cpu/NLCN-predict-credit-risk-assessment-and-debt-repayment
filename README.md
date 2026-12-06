@@ -36,6 +36,28 @@ Backend tạo tài khoản khi chưa có. Với tài khoản demo cũ dùng đu�
 
 ## Chạy Local trên Windows
 
+### Cài đặt và cập nhật bằng một lệnh
+
+Clone repository một lần. Tại thư mục gốc, chạy `./update-project.ps1` (trên Windows cũng có thể dùng `.\update-project.ps1`). Script kiểm tra Git, thư viện, dataset, mô hình, database và trạng thái dịch vụ. Khi ở `main` sạch và có bản mới ở `origin/main`, cập nhật theo fast-forward. Với nhánh tính năng hoặc thay đổi chưa commit, dùng mã nguồn đang có trong checkout.
+
+```powershell
+.\update-project.ps1
+.\update-project.ps1 -Mode Local -NoBrowser
+.\update-project.ps1 -Mode Docker
+.\update-project.ps1 -TrainModel
+.\update-project.ps1 -SkipUpdate -CheckOnly
+```
+
+Local cần Python 3.11+, Node.js 20+, npm và Git. Script dùng lại `.venv` hoặc `ml-service/.venv`; nếu chưa có sẽ tạo `.venv`. Có thể chỉ định môi trường sẵn có bằng `-Python`. Chế độ tự động ưu tiên Local đang chạy và nhận ra stack Docker đang chạy trong cùng dự án Compose. Docker cần Docker Desktop và Compose v2.
+
+Mỗi thành viên tự tải `application_train.csv` và `HomeCredit_columns_description.csv` từ [Kaggle Home Credit Default Risk](https://www.kaggle.com/competitions/home-credit-default-risk/data), đặt trong thư mục `home-credit-default-risk` ngang cấp repo hoặc đặt `HOME_CREDIT_DATA_DIR` đến thư mục riêng. Nếu đã có artifact hợp lệ, script vẫn khởi chạy dự đoán khi thiếu dataset. Lần đầu, dùng `-TrainModel` với dataset hợp lệ hoặc CLI bên dưới để huấn luyện và xác minh một phiên bản mới.
+
+Local dùng database tại `DATABASE_URL` của tiến trình hoặc `backend/.env`, mặc định là `backend/credit_risk_demo.db`. Artifact Local ở `ml-service/artifacts` hoặc `ARTIFACT_DIR`. Docker dùng volume hiện có của cùng dự án Compose. Bản sao trước migration phân quyền nằm trong `reports/nlcn-updater/backups`. Khi PostgreSQL cần sao lưu, `pg_dump` phải có sẵn và tài khoản kết nối phải có quyền đọc dữ liệu.
+
+Nếu script báo cổng bận, kiểm tra tiến trình đang dùng cổng. Dùng `.\stop-local.ps1` để dừng các tiến trình do NLCN quản lý. Nếu kết nối database lỗi, kiểm tra thông tin kết nối và trạng thái server. Nếu thiếu mô hình, xem phần CLI huấn luyện. Xem log Local trong `reports/nlcn-local-runtime` hoặc `docker compose logs` khi chạy Docker.
+
+### Chạy từng bước
+
 Từ thư mục gốc repository, chuẩn bị Python 3.11 trở lên và Node.js 20 trở lên. Tạo môi trường dùng chung nếu máy chưa có các thư viện. Script ưu tiên `.venv` ở gốc, sau đó tìm `ml-service/.venv`. Có thể chỉ định `-Python` để dùng môi trường đã chuẩn bị.
 
 ```powershell

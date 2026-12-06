@@ -19,7 +19,7 @@ if (-not $Python) {
     if (Test-Path -LiteralPath $sharedPython -PathType Leaf) { $Python = $sharedPython }
 }
 $Python = [IO.Path]::GetFullPath($Python)
-$artifacts = Join-Path $PSScriptRoot 'ml-service/artifacts'
+$artifacts = if ($env:ARTIFACT_DIR) { [IO.Path]::GetFullPath($env:ARTIFACT_DIR) } else { Join-Path $PSScriptRoot 'ml-service/artifacts' }
 $vite = Join-Path $PSScriptRoot 'frontend/node_modules/vite/bin/vite.js'
 if (@($BackendPort, $MLPort, $FrontendPort | Select-Object -Unique).Count -ne 3) {
     throw 'Backend, ML and frontend ports must be different.'
@@ -94,6 +94,7 @@ import sys
 
 import fastapi, uvicorn, sqlalchemy, sklearn, joblib, pandas, xgboost, httpx, multipart
 from jose import jwt
+sys.path.insert(0, str(Path.cwd()))
 from app.config import get_settings
 from sqlalchemy.engine import make_url
 
@@ -152,6 +153,9 @@ else:
             if ($service.name -eq 'backend' -and $record.database -ne $databaseTarget) {
                 throw 'The Backend database setting changed. Run stop-local.ps1 before restarting.'
             }
+            if ($service.name -eq 'ml-service' -and $record.artifactDirectory -and $record.artifactDirectory -ne $artifacts) {
+                throw 'The ML artifact directory changed. Run stop-local.ps1 before restarting.'
+            }
             $managed[$service.name] = $record
         } else {
             if ($listeners.Port -contains $service.port) {
@@ -181,7 +185,8 @@ else:
             $record = [pscustomobject]@{
                 name = $service.name; pid = $process.Id; startedAt = $process.StartTime.ToUniversalTime().Ticks.ToString()
                 port = $service.port; backendPort = $BackendPort; mlPort = $MLPort
-                database = if ($service.name -eq 'backend') { $databaseTarget }
+                database = $(if ($service.name -eq 'backend') { $databaseTarget })
+                artifactDirectory = $(if ($service.name -eq 'ml-service') { $artifacts })
             }
             $started += $record
             $record | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $runtimeDir "$($service.name).json") -Encoding UTF8
