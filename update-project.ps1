@@ -16,6 +16,7 @@ $stateDir = Join-Path $projectRoot 'reports/nlcn-updater'
 $preflight = Join-Path $projectRoot 'scripts/update_preflight.py'
 $environmentBefore = @{}
 $updateLock = $null
+$runtimeLock = $null
 
 function Set-UpdateVariable([string]$Name, [string]$Value) {
     if (-not $environmentBefore.ContainsKey($Name)) {
@@ -185,11 +186,17 @@ try {
     Update-Checkout $branch ([bool]$status)
     $sourceRevision = & $git rev-parse HEAD
     $sourceStamp = Join-Path $stateDir 'local-revision.txt'
-    $docker = Find-LocalExecutable @('docker.exe', 'docker')
-    $localRecord = Get-LocalState 'backend'
-    $localRunning = $localRecord -and (Get-LocalProcess $localRecord)
+    $runtimeLock = Lock-LocalRuntime
+    $docker = Find-LocalDocker
+    $compose = @(Get-NlcnComposeArguments $projectRoot)
+    $localRecord = Get-RunningLocalState 'backend'
+    $frontendRecord = Get-RunningLocalState 'frontend'
+    $mlRecord = Get-RunningLocalState 'ml-service'
+    $localRunning = $localRecord -or $frontendRecord -or $mlRecord
     if ($Mode -eq 'Auto') {
-        $containers = if ($docker -and -not $localRunning) { & $docker compose ps --status running -q 2>$null }
+        $containers = if ($docker -and -not $localRunning -and (Test-LocalDockerEngine $docker)) {
+            Get-RunningNlcnContainers $docker $compose
+        }
         $Mode = if ($containers) { 'Docker' } else { 'Local' }
     }
     $dataDirectory = if ($env:HOME_CREDIT_DATA_DIR) { [IO.Path]::GetFullPath($env:HOME_CREDIT_DATA_DIR) }
@@ -200,10 +207,9 @@ try {
     Show-Step 3 "Kiểm tra môi trường ($Mode)"
     if ($Mode -eq 'Docker') {
         if (-not $docker) { throw 'Chưa tìm thấy Docker. Khởi động Docker Desktop hoặc dùng -Mode Local.' }
+        if ($localRunning -and -not $CheckOnly) { throw 'Dừng các dịch vụ Local bằng stop-local.ps1 trước khi chạy stack Docker.' }
+        Wait-LocalDockerEngine $docker
         Invoke-Checked $docker @('compose','version') 'Cần Docker Compose v2.'
-        & $docker info --format '{{.ServerVersion}}'
-        if ($LASTEXITCODE -ne 0) { throw 'Docker chưa sẵn sàng. Khởi động Docker Desktop rồi chạy lại.' }
-        $compose = @('compose','-f','docker-compose.yml')
         if (Test-Path -LiteralPath $dataDirectory -PathType Container) {
             $compose += @('-f','docker-compose.home-credit.yml')
         }
@@ -253,13 +259,23 @@ try {
     if ($Mode -eq 'Docker') {
         if ($CheckOnly) { Write-Host '[BỎ QUA] Không khởi động database Docker ở chế độ chỉ kiểm tra.' }
         else {
-            Invoke-Checked $docker ($compose + @('up','-d','--wait','--wait-timeout','120','postgres')) 'PostgreSQL Docker chưa sẵn sàng.'
+            $postgresPort = $config.services.postgres.ports | Where-Object target -eq 5432 | Select-Object -First 1
+            $postgresId = Start-NlcnPostgres $docker $compose $postgresPort.published
+            $deadline = [DateTime]::UtcNow.AddSeconds(120)
+            do {
+                $health = & $docker inspect --format '{{.State.Health.Status}}' $postgresId
+                if ($LASTEXITCODE -ne 0) { throw 'Không đọc được trạng thái PostgreSQL Docker.' }
+                if ($health -eq 'healthy') { break }
+                Start-Sleep -Seconds 2
+            } while ([DateTime]::UtcNow -lt $deadline)
+            if ($health -ne 'healthy') { throw 'PostgreSQL Docker chưa sẵn sàng.' }
             Invoke-Preflight 'backend' @('database','--apply','--backup-dir','/nlcn-updater/backups')
             if ($preflightCode -ne 0) { throw 'Database Docker chưa sẵn sàng.' }
         }
     } else {
+        $null = Initialize-LocalDatabase $interpreter $projectRoot -CheckOnly:$CheckOnly
         $dbArguments = @('database')
-        if ($localRunning -and $localRecord.database) { $dbArguments += @('--expected-target', $localRecord.database) }
+        if ($localRecord.database) { $dbArguments += @('--expected-target', $localRecord.database) }
         if (-not $CheckOnly) { $dbArguments += @('--apply','--backup-dir',(Join-Path $stateDir 'backups')) }
         Invoke-Preflight 'backend' $dbArguments
         if ($preflightCode -ne 0) { throw 'Database đã cấu hình chưa sẵn sàng.' }
@@ -269,23 +285,21 @@ try {
     if ($CheckOnly) {
         Write-Host '[BỎ QUA] Chế độ chỉ kiểm tra.'
     } elseif ($Mode -eq 'Docker') {
-        Invoke-Checked $docker ($compose + @('up','-d','--no-build','--wait','--wait-timeout','240')) 'Stack Docker chưa sẵn sàng. Kiểm tra docker compose ps và logs.'
+        Invoke-Checked $docker ($compose + @('up','-d','--no-build','--no-deps','--wait','--wait-timeout','240','ml-service','backend','frontend')) 'Stack Docker chưa sẵn sàng. Kiểm tra docker compose ps và logs.'
         $frontendUrl = Get-ComposeUrl 'frontend' '80'
         $backendUrl = Get-ComposeUrl 'backend' '8000'
         $mlUrl = Get-ComposeUrl 'ml-service' '8001'
     } else {
-        $frontendRecord = Get-LocalState 'frontend'
-        $mlRecord = Get-LocalState 'ml-service'
         $localPorts = @{
-            BackendPort = if ($localRecord -and (Get-LocalProcess $localRecord)) { $localRecord.port } else { 18010 }
-            MLPort = if ($mlRecord -and (Get-LocalProcess $mlRecord)) { $mlRecord.port } else { 18011 }
-            FrontendPort = if ($frontendRecord -and (Get-LocalProcess $frontendRecord)) { $frontendRecord.port } else { 15173 }
+            BackendPort = if ($localRecord) { $localRecord.port } else { 18010 }
+            MLPort = if ($mlRecord) { $mlRecord.port } else { 18011 }
+            FrontendPort = if ($frontendRecord) { $frontendRecord.port } else { 15173 }
         }
         $knownRevision = if (Test-Path -LiteralPath $sourceStamp) { (Get-Content -LiteralPath $sourceStamp -Raw).Trim() }
         if ($localRunning -and ($dependenciesChanged -or $sourceRevision -ne $knownRevision)) {
-            & (Join-Path $projectRoot 'stop-local.ps1')
+            & (Join-Path $projectRoot 'stop-local.ps1') -RuntimeLock $runtimeLock
         }
-        & (Join-Path $projectRoot 'start-local.ps1') -Python $interpreter @localPorts -NoBrowser
+        & (Join-Path $projectRoot 'start-local.ps1') -Python $interpreter @localPorts -NoBrowser -RuntimeLock $runtimeLock
         $frontendUrl = "http://127.0.0.1:$($localPorts.FrontendPort)"
         $backendUrl = "http://127.0.0.1:$($localPorts.BackendPort)"
         $mlUrl = "http://127.0.0.1:$($localPorts.MLPort)"
@@ -310,6 +324,7 @@ try {
 } catch {
     throw "Cập nhật NLCN thất bại. $($_.Exception.Message)"
 } finally {
+    if ($runtimeLock) { $runtimeLock.Dispose() }
     if ($updateLock) { $updateLock.Dispose() }
     foreach ($key in $environmentBefore.Keys) {
         [Environment]::SetEnvironmentVariable($key, $environmentBefore[$key], 'Process')

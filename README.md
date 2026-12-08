@@ -54,7 +54,7 @@ Nếu môi trường ảo nằm trong thư mục ML Service, chạy từ thư m�
 
 Mỗi thành viên tự tải `application_train.csv` và `HomeCredit_columns_description.csv` từ [Kaggle Home Credit Default Risk](https://www.kaggle.com/competitions/home-credit-default-risk/data), đặt trong thư mục `home-credit-default-risk` ngang cấp repo hoặc đặt `HOME_CREDIT_DATA_DIR` đến thư mục riêng. Nếu đã có artifact hợp lệ, script vẫn khởi chạy dự đoán khi thiếu dataset. Lần đầu, dùng `-TrainModel` với dataset hợp lệ hoặc CLI bên dưới để huấn luyện và xác minh một phiên bản mới.
 
-Local dùng database tại `DATABASE_URL` của tiến trình hoặc `backend/.env`, mặc định là `backend/credit_risk_demo.db`. Artifact Local ở `ml-service/artifacts` hoặc `ARTIFACT_DIR`. Docker dùng volume hiện có của cùng dự án Compose. Bản sao trước migration phân quyền nằm trong `reports/nlcn-updater/backups`. Khi PostgreSQL cần sao lưu, `pg_dump` phải có sẵn và tài khoản kết nối phải có quyền đọc dữ liệu.
+Local dùng database đã cấu hình tại `DATABASE_URL` của tiến trình hoặc `backend/.env`. Artifact Local ở `ml-service/artifacts` hoặc `ARTIFACT_DIR`. Docker dùng volume hiện có của cùng dự án Compose. Bản sao trước migration phân quyền nằm trong `reports/nlcn-updater/backups`. Khi PostgreSQL cần sao lưu, `pg_dump` phải có sẵn và tài khoản kết nối phải có quyền đọc dữ liệu.
 
 Nếu script báo cổng bận, kiểm tra tiến trình đang dùng cổng. Dùng `.\stop-local.ps1` để dừng các tiến trình do NLCN quản lý. Nếu kết nối database lỗi, kiểm tra thông tin kết nối và trạng thái server. Nếu thiếu mô hình, xem phần CLI huấn luyện. Xem log Local trong `reports/nlcn-local-runtime` hoặc `docker compose logs` khi chạy Docker.
 
@@ -77,14 +77,16 @@ npm.cmd --prefix frontend ci
 
 Khởi động lại bằng `.\stop-local.ps1` rồi `.\start-local.ps1 -NoBrowser`. Có thể đổi cổng bằng `-FrontendPort`, `-BackendPort`, `-MLPort`. Thư mục `reports/nlcn-local-runtime` chứa nhật ký và trạng thái tiến trình. Script tạo token Local riêng và truyền cùng giá trị cho Backend và ML Service. Các cổng phải trống hoặc thuộc tiến trình NLCN do script quản lý.
 
-**Dùng dữ liệu NLCN đã lưu trong PostgreSQL.** Giữ container PostgreSQL cũ đang chạy và đặt `DATABASE_URL` trong `backend/.env` theo cổng PostgreSQL đã công bố trên máy Windows. Cấu hình mẫu dùng cổng 5432 và cơ sở dữ liệu `credit_risk`.
+**Dùng dữ liệu NLCN đã lưu trong PostgreSQL.** Đặt `NLCN_POSTGRES_PORT` trong `.env` ở thư mục gốc theo cổng đã công bố của container PostgreSQL hiện có. Đặt cùng cổng trong `DATABASE_URL` ở `backend/.env`. Ví dụ bên dưới dùng cổng 5432. Nếu container công bố cổng 15432 hoặc cổng tùy chỉnh, dùng cổng đó trong cả hai tệp.
 
 ```dotenv
 DATABASE_URL=postgresql+psycopg2://USER:PASSWORD@127.0.0.1:5432/credit_risk
 SEED_ON_STARTUP=false
 ```
 
-`DATABASE_URL` của tiến trình được ưu tiên hơn tệp `backend/.env`. Khi không cấu hình, Backend dùng SQLite tại `backend/credit_risk_demo.db`. SQLite và volume PostgreSQL có dữ liệu riêng. Script kiểm tra kết nối khi khởi động và in đích cơ sở dữ liệu đã chọn. Đổi cổng Frontend hoặc Backend không đổi cơ sở dữ liệu.
+Sau khi đã chuẩn bị cấu hình và thư viện, chạy `.\start-local.ps1` để mở NLCN. Với PostgreSQL Docker, script khởi động Docker Desktop khi cần, dùng lại container của dự án Compose và kiểm tra kết nối bằng cấu hình Backend trước khi mở ba dịch vụ. Lệnh `.\stop-local.ps1` chỉ dừng các tiến trình ứng dụng Local.
+
+`DATABASE_URL` của tiến trình được ưu tiên hơn tệp `backend/.env`. Để dùng SQLite cho kiểm thử riêng, cấu hình rõ `DATABASE_URL=sqlite:///./credit_risk_demo.db`. Script báo lỗi nếu thiếu cấu hình database hoặc đích kết nối không sẵn sàng.
 
 ML Service cần artifact NLCN đã được xác minh. Bản sao chỉ có mã nguồn cần tạo artifact bằng CLI bên dưới trước lần khởi động đầu tiên. Muốn mở phần huấn luyện trên giao diện, đặt `home-credit-default-risk` cạnh repository hoặc trỏ `HOME_CREDIT_DATA_DIR` đến thư mục chứa hai CSV gốc.
 

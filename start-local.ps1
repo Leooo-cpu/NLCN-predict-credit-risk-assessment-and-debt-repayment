@@ -4,7 +4,8 @@ param(
     [ValidateRange(1, 65535)][int]$MLPort = 18011,
     [ValidateRange(1, 65535)][int]$FrontendPort = 15173,
     [string]$Python,
-    [switch]$NoBrowser
+    [switch]$NoBrowser,
+    [Parameter(DontShow)][IO.FileStream]$RuntimeLock
 )
 
 $ErrorActionPreference = 'Stop'
@@ -27,7 +28,9 @@ function Wait-LocalService($service, $record) {
     $deadline = [DateTime]::UtcNow.AddSeconds(45)
     $detail = 'Tiến trình đã thoát trước khi sẵn sàng.'
     do {
-        if (-not (Get-LocalProcess $record)) { break }
+        $process = Get-LocalProcess $record
+        if (-not $process) { break }
+        $process.Dispose()
         try {
             $response = Invoke-WebRequest -Uri $service.health -UseBasicParsing -TimeoutSec 2
             if ($service.name -eq 'frontend') {
@@ -47,7 +50,6 @@ function Wait-LocalService($service, $record) {
     throw "$($service.name) chưa sẵn sàng tại $($service.health). $detail Xem log: $errorLog"
 }
 
-$runtimeLock = Lock-LocalRuntime
 $started = @()
 $environment = @{
     ARTIFACT_DIR = $artifacts
@@ -67,6 +69,8 @@ if ($env:HOME_CREDIT_DATA_DIR) {
     }
 }
 $previous = @{}
+$ownsRuntimeLock = -not $RuntimeLock
+$RuntimeLock = Lock-LocalRuntime $RuntimeLock
 try {
     $trainingToken = $null
     if ([string]::IsNullOrWhiteSpace($trainingToken)) {
@@ -83,41 +87,9 @@ try {
         }
     }
     $environment.ML_TRAINING_TOKEN = $trainingToken
-    $checkDatabase = @'
-import sqlite3
-from pathlib import Path
-import sys
-
-import fastapi, uvicorn, sqlalchemy, sklearn, joblib, pandas, xgboost, httpx, multipart
-import shap, reportlab, xlsxwriter
-from jose import jwt
-sys.path.insert(0, str(Path.cwd()))
-from app.config import get_settings
-from sqlalchemy.engine import make_url
-
-assert sys.version_info >= (3, 11), 'Use Python 3.11 or later'
-url = make_url(get_settings().database_url)
-if url.get_backend_name() == 'sqlite':
-    path = Path(url.database or ':memory:')
-    if path.is_file():
-        with sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True) as db:
-            assert db.execute('PRAGMA quick_check').fetchone() == ('ok',), 'SQLite integrity check failed'
-    print(f'SQLite {path.resolve()}')
-elif url.get_backend_name() == 'postgresql':
-    engine = sqlalchemy.create_engine(url, connect_args={'connect_timeout': 5})
-    with engine.connect() as db:
-        db.execute(sqlalchemy.text('SELECT 1'))
-    engine.dispose()
-    print(f'PostgreSQL {url.host}:{url.port or 5432}/{url.database}')
-else:
-    raise ValueError('NLCN supports SQLite and PostgreSQL')
-'@
-    Push-Location (Join-Path $PSScriptRoot 'backend')
-    try {
-        $databaseTarget = & $interpreter -c $checkDatabase
-        if ($LASTEXITCODE -ne 0) { throw "Kiểm tra dependency hoặc database thất bại với Python '$interpreter'. Xem lỗi Python ở trên và kiểm tra DATABASE_URL trước khi thử lại." }
-    } finally {
-        Pop-Location
+    & $interpreter -c 'import fastapi, uvicorn, sqlalchemy, sklearn, joblib, pandas, xgboost, httpx, multipart, shap, reportlab, xlsxwriter; from jose import jwt'
+    if ($LASTEXITCODE -ne 0) {
+        throw "Kiểm tra dependency thất bại với Python '$interpreter'."
     }
 
     $node = Find-LocalExecutable @('node.exe', 'node')
@@ -131,6 +103,7 @@ else:
         -not (Test-Path -LiteralPath $deploymentState -PathType Leaf)) {
         throw "Chưa có trạng thái mô hình đã kích hoạt tại $artifacts."
     }
+    $databaseTarget = Initialize-LocalDatabase $interpreter $PSScriptRoot
 
     $services = @(
         @{ name = 'ml-service'; port = $MLPort; health = "$mlUrl/health"; dir = 'ml-service'; exe = $interpreter;
@@ -143,9 +116,10 @@ else:
     $managed = @{}
     $listeners = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()
     foreach ($service in $services) {
-        $record = Get-LocalState $service.name
-        if ($record -and (Get-LocalProcess $record)) {
-            if ($record.port -ne $service.port -or $record.backendPort -ne $BackendPort -or $record.mlPort -ne $MLPort) {
+        $record = Get-RunningLocalState $service.name
+        if ($record) {
+            if ($record.port -ne $service.port -or $record.backendPort -ne $BackendPort -or $record.mlPort -ne $MLPort -or
+                ($record.frontendPort -and $record.frontendPort -ne $FrontendPort)) {
                 throw 'NLCN is running with different ports. Run stop-local.ps1 first.'
             }
             if ($service.name -eq 'backend' -and $record.database -ne $databaseTarget) {
@@ -183,15 +157,25 @@ else:
                 RedirectStandardError = Join-Path $runtimeDir "$($service.name).err.log"
             }
             $process = Start-Process @launch
+            $processId = $process.Id
+            try {
+                $startTicks = Get-LocalProcessStartTicks $process
+                if (-not $startTicks) {
+                    if (-not $process.HasExited) { $process.Kill() }
+                    throw "Could not identify the new $($service.name) process. See $($launch.RedirectStandardError)."
+                }
+            } finally {
+                $process.Dispose()
+            }
             $record = [pscustomobject]@{
-                name = $service.name; pid = $process.Id; startedAt = $process.StartTime.ToUniversalTime().Ticks.ToString()
-                port = $service.port; backendPort = $BackendPort; mlPort = $MLPort
+                name = $service.name; pid = $processId; startedAt = $startTicks.ToString()
+                port = $service.port; backendPort = $BackendPort; mlPort = $MLPort; frontendPort = $FrontendPort
                 executable = $service.exe
                 database = $(if ($service.name -eq 'backend') { $databaseTarget })
                 artifactDirectory = $(if ($service.name -eq 'ml-service') { $artifacts })
             }
             $started += $record
-            $record | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $runtimeDir "$($service.name).json") -Encoding UTF8
+            Save-LocalState $record
         }
         Wait-LocalService $service $record
     }
@@ -212,7 +196,7 @@ else:
     foreach ($key in $previous.Keys) {
         [Environment]::SetEnvironmentVariable($key, $previous[$key], 'Process')
     }
-    $runtimeLock.Dispose()
+    if ($ownsRuntimeLock) { $RuntimeLock.Dispose() }
 }
 
 if (-not $NoBrowser) { Start-Process $frontendUrl }

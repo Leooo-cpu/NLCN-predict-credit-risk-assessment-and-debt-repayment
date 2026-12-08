@@ -1,6 +1,7 @@
 """Local and container preflight for update-project.ps1."""
 import argparse
 from datetime import datetime, timezone
+import json
 from pathlib import Path
 import os
 import sqlite3
@@ -128,9 +129,65 @@ def database(apply, backup_dir, expected_target=None):
         print("[OK] Schema đã sẵn sàng.")
 
 
+def local_database(action, expected_target):
+    from dotenv import dotenv_values
+    from sqlalchemy import create_engine
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.exc import OperationalError
+    from app.config import get_settings
+
+    settings = get_settings()
+    if "database_url" not in settings.model_fields_set:
+        raise ValueError("Cần cấu hình DATABASE_URL trong backend/.env hoặc môi trường.")
+    url = make_url(settings.database_url)
+    backend = url.get_backend_name()
+    docker_port = None
+    if backend == "postgresql":
+        port = url.port or 5432  # PostgreSQL protocol default when the URL omits the port.
+        if not url.host or not url.database:
+            raise ValueError("DATABASE_URL PostgreSQL cần chỉ rõ máy chủ và tên database.")
+        target = f"PostgreSQL {url.host}:{port}/{url.database}"
+        if url.host in ("localhost", "127.0.0.1"):
+            published = dotenv_values(Path.cwd().parent / ".env").get("NLCN_POSTGRES_PORT")
+            if published:
+                if int(published) != port:
+                    raise ValueError("Cổng PostgreSQL trong DATABASE_URL cần khớp NLCN_POSTGRES_PORT trong .env.")
+                docker_port = port
+    elif backend == "sqlite":
+        if not url.database or url.database == ":memory:":
+            raise ValueError("Cần cấu hình SQLite lưu trên đĩa.")
+        path = Path(url.database).resolve()
+        target = f"SQLite {path}"
+    else:
+        raise ValueError("DATABASE_URL cần trỏ tới PostgreSQL hoặc SQLite đã cấu hình.")
+
+    if action == "local-target":
+        print(json.dumps({"backend": backend, "target": target, "docker_port": docker_port}))
+        return 0
+    if expected_target and target != expected_target:
+        raise ValueError("DATABASE_URL đã thay đổi trong khi khởi chạy.")
+    if backend == "sqlite":
+        if path.is_file():
+            with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as connection:
+                if connection.execute("PRAGMA quick_check").fetchone() != ("ok",):
+                    raise ValueError("Kiểm tra toàn vẹn SQLite thất bại.")
+    else:
+        engine = create_engine(url, connect_args={"connect_timeout": 5})
+        try:
+            with engine.connect() as connection:
+                if connection.exec_driver_sql("SELECT current_database()").scalar() != url.database:
+                    raise ValueError("Database trả về tên khác DATABASE_URL.")
+        except OperationalError:
+            print("PostgreSQL chưa chấp nhận kết nối với cấu hình hiện tại.")
+            return 2
+        finally:
+            engine.dispose()
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("dataset", "model", "database"))
+    parser.add_argument("action", choices=("dataset", "model", "database", "local-target", "local-connect"))
     parser.add_argument("--require-dataset", action="store_true")
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--backup-dir", type=Path)
@@ -141,6 +198,8 @@ def main():
     if args.action == "model":
         return int(not model())
     try:
+        if args.action in ("local-target", "local-connect"):
+            return local_database(args.action, args.expected_target)
         database(args.apply, args.backup_dir, args.expected_target)
     except (RuntimeError, ValueError) as exc:
         print(f"[LỖI] {exc}")
